@@ -2520,5 +2520,47 @@ const FAKE_AC = `(() => {
     check('web leaves the other ships\' perk lines alone', perkOther.app && !perkOther.web);
 }
 
+// ── 15. Soft layers (draw.js _softLayer) ─────────────────────────────────────
+// Catches: a soft layer repainted every frame (its key holding something that moves each
+// frame, which brings the Redmi A5's 45 ms gradient back), its strength baked in instead of
+// riding globalAlpha (then every fade frame repaints), or the stretch left filtered.
+{
+    const g = flyTo(0);
+    const r = g(`(() => {
+        const st = [], seen = { draws: 0, alpha: [], smooth: [] };
+        ctx.save = () => st.push([ctx.globalAlpha, ctx.imageSmoothingEnabled]);
+        ctx.restore = () => { const v = st.pop(); if (v) { ctx.globalAlpha = v[0]; ctx.imageSmoothingEnabled = v[1]; } };
+        ctx.drawImage = (img) => { const e = _softLayers.mouth; if (e && img === e.cv) {
+            seen.draws++; seen.alpha.push([ctx.globalAlpha, depthLightAt(scrollX).mouth]); seen.smooth.push(ctx.imageSmoothingEnabled); } };
+        let keys = 0, last = null, frames = 0;
+        for (let i = 0; i < 300 && depthLightAt(scrollX).mouth > 0.004; i++) {
+            shieldCount = 9; hullScratches = HULL_SCRATCHES; _pilot(); update(1 / 60);
+            ctx.globalAlpha = 1; draw(); frames++;
+            const k = _softLayers.mouth && _softLayers.mouth.key; if (k !== last) { keys++; last = k; }
+        }
+        delete ctx.save; delete ctx.restore; delete ctx.drawImage;
+        const aErr = Math.max(...seen.alpha.map(([a, m]) => Math.abs(a - m)));
+        return { frames, draws: seen.draws, keys, aErr, filtered: seen.smooth.some(Boolean) };
+    })()`);
+    check(`the mouth light is one soft-layer blit a frame, repainted on ${r.keys} of ${r.frames} frames`,
+        r.frames >= 120 && r.draws === r.frames && r.keys <= r.frames / 4);
+    check(`its strength rides globalAlpha (max error ${r.aErr.toExponential(1)}) and the stretch is unfiltered`,
+        r.aErr < 1e-9 && !r.filtered);
+
+    // The menu blur snapshot (draw.js _captureMenuBlur) is taken when a menu opens, never
+    // again while it stays open - however slow the frames. A 250 ms rule re-captured every
+    // frame on a device under 4 fps (~190 ms each on a Lenovo Tab M10).
+    const m = boot()(`(() => {
+        let caps = 0; const cap = _captureMenuBlur; _captureMenuBlur = e => { caps++; cap(e); };
+        let t = 0; performance.now = () => t;
+        startPlay(); phase = 'title'; titleT = 10; showMissions = true;
+        for (let i = 0; i < 5; i++) { t += 400; draw(); }
+        const open = caps;
+        showMissions = false; t += 16; draw(); showMissions = true; t += 16; draw();
+        return { open, reopen: caps - open };
+    })()`);
+    check(`the menu blur is captured once per opening, even at 2.5 fps (${JSON.stringify(m)})`, m.open === 1 && m.reopen === 1);
+}
+
 if (failed) { console.log(`\n${failed} check(s) failed.`); process.exit(1); }
 console.log('\nThe real game runs headless and every simulated rule holds.');

@@ -334,12 +334,16 @@ function drawApproachScene(theme, dayRock) {
     // Dusk sky: the night on top, the day's rock warming the horizon (same light as DEPTH_MOUTH).
     const skyTop  = lerpClr(theme.bg, dayRock, 0.06);
     const skyLow  = lerpClr(skyTop, horizon, 0.40);
-    const sg = ctx.createLinearGradient(0, 0, 0, H);
-    sg.addColorStop(0, rgb(skyTop));
-    sg.addColorStop(0.55, rgb(lerpClr(skyTop, horizon, 0.14)));
-    sg.addColorStop(1, rgb(skyLow));
-    ctx.fillStyle = sg;
-    ctx.fillRect(-20, -20, xEnd + 40, H + 40);
+    // A soft layer (draw.js _softLayer) over the whole screen: the clip above ends it at the
+    // mouth, so it need not follow xEnd and repaints only when the day's colours change.
+    _softLayer('apSky', `${skyTop},${horizon}`, -20, -20, W + 40, H + 40, 4, 1, (g) => {
+        const sg = g.createLinearGradient(0, 20, 0, H + 20);
+        sg.addColorStop(0, rgb(skyTop));
+        sg.addColorStop(0.55, rgb(lerpClr(skyTop, horizon, 0.14)));
+        sg.addColorStop(1, rgb(skyLow));
+        g.fillStyle = sg;
+        g.fillRect(0, 0, W + 40, H + 40);
+    });
 
     // Moon, top left: the source of the dusk's dim light (the skyline and the mountain's
     // foothill catch it below), behind the ship like the cave-mouth light (hazards arrive

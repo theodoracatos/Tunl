@@ -136,5 +136,20 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
 - **Repeat patterns are sampled 1:1 and unfiltered**: `_stonePattern()` pre-scales the tile
   to device pixels (smoothed once) and fills with `imageSmoothingEnabled = false`. Filtered
   sampling of the logical-px tile was the walls' main cost (deep frame 117 -> 83 ms).
-- Measured free there: full-screen gradients (the mouth light), crystals, coins, the 3D
-  ship, the HUD, `clip()`. The biggest remaining lever is the raster scale, a visual call.
+- **Big soft gradients are soft layers** (`_softLayer`): the cave-mouth light, the motif
+  dark, the Zeitblase and frenzy washes are baked into a canvas at 1/2 or 1/4 of the device
+  raster and stretched with `imageSmoothingEnabled = false`; the live strength rides
+  `globalAlpha`, so only a geometry change repaints. A gradient evaluated per device pixel
+  over a third of the screen or more cost 15-50 ms a frame there (the mouth light alone
+  ~45); the layer costs about as much as not drawing it and compares within 2/255. A
+  *filtered* stretch saved only a third. A new full-screen gradient goes through it too.
+  The frenzy wash stays at 1/2: at 1/4 one pixel row came out up to 28/255 off on the Mali.
+  Confirmed on a second GPU (Lenovo Tab M10, PowerVR GE8320) by A/B of the git-HEAD
+  function against the new one in one run (S1 200 -> 67/99 ms per 3 draws). The approach's
+  sky is one too; **not** the city silhouettes (clip + layer blit was slower than the
+  gradient path fill on both devices) nor the entry shadow (mixed) - measure, don't assume.
+- **The menu blur snapshot is taken per opening, counted in frames** (`_menuBlurFrame`):
+  a 250 ms rule re-captured every frame below 4 fps, ~190 ms of readback + JS blur each.
+- Measured free there: crystals, coins, the 3D ship, the HUD, `clip()`. (An earlier
+  "full-screen gradients are free" read was a bisect that never matched the call site.)
+  The biggest remaining lever is the raster scale, a visual call.

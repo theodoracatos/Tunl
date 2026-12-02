@@ -1833,6 +1833,41 @@ const MOTIF_DARK_MID_AT = 0.35;
 const MOTIF_DARK_R_IN  = 0.06;   // pool radii, in screen widths
 const MOTIF_DARK_R_OUT = 0.48;
 const MOTIF_DARK_EASE  = 0.6;
+// Soft layers: big, smooth, translucent gradients over much of the screen (the cave-mouth
+// light, the motif dark, the Zeitblase and frenzy washes). A low-RAM Android WebView rasters
+// the canvas on the CPU, where such a gradient is evaluated per device pixel: the mouth light
+// alone cost ~45 ms a frame on a Redmi A5 (native app, frozen scene A/B, 2026-12-02). Here the
+// gradient is painted once into a canvas at 1/ds of the device raster and stretched over the
+// same rect WITHOUT filtering, which costs about as little as not drawing it (a filtered
+// stretch saved only a third). Neighbouring blocks of these slow gradients differ by well
+// under one 8-bit level, so the blocks do not show. The layer is baked at full strength and
+// drawn with globalAlpha = the live strength, so only a geometry change repaints it.
+// paint(g, w, h) draws in the rect's own coordinates (0..w, 0..h); key must name everything
+// it depends on.
+const _softLayers = {};
+function _softLayer(slot, key, x, y, w, h, ds, alpha, paint) {
+    if (alpha <= 0) return;
+    const rs = _RASTER_SCALE;
+    const cw = Math.max(1, Math.ceil(w * rs / ds)), ch = Math.max(1, Math.ceil(h * rs / ds));
+    const e = _softLayers[slot] || (_softLayers[slot] = { cv: document.createElement('canvas'), key: null });
+    const k = `${key}|${cw}x${ch}|${w}x${h}`;
+    if (e.key !== k) {
+        e.key = k;
+        const c = e.cv;
+        if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+        const g = c.getContext('2d');
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, cw, ch);
+        g.setTransform(cw / w, 0, 0, ch / h, 0, 0);
+        paint(g, w, h);
+    }
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, alpha);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(e.cv, x, y, w, h);
+    ctx.restore();
+}
+
 let _motifDarkVis = 0, _motifDarkT = 0;
 function drawMotifDark() {
     const live = (phase === 'play' || phase === 'dead') && approachLeft <= 0;
@@ -1845,12 +1880,18 @@ function drawMotifDark() {
     if (_motifDarkVis <= 0.003) return;
     const e = _motifDarkVis * _motifDarkVis * (3 - 2 * _motifDarkVis);
     const cx = PX + W * 0.12, cy = py;
-    const g = ctx.createRadialGradient(cx, cy, W * MOTIF_DARK_R_IN, cx, cy, W * MOTIF_DARK_R_OUT);
-    g.addColorStop(0,    'rgba(0,0,0,0)');
-    g.addColorStop(MOTIF_DARK_MID_AT, `rgba(0,0,0,${(MOTIF_DARK_ALPHA * MOTIF_DARK_MID * e).toFixed(3)})`);
-    g.addColorStop(1,    `rgba(0,0,0,${(MOTIF_DARK_ALPHA * e).toFixed(3)})`);
-    ctx.fillStyle = g;
-    ctx.fillRect(-20, -20, W + 40, H + 40);
+    // A soft layer (_softLayer) centred on the ship, tall enough to cover the screen from any
+    // height, so following the ship moves it instead of repainting it; e rides globalAlpha.
+    const ph = H + 60;
+    _softLayer('motifDark', `${cx}`, -20, cy - ph, W + 40, ph * 2, 2, e, (g) => {
+        const lx = cx + 20;
+        const gr = g.createRadialGradient(lx, ph, W * MOTIF_DARK_R_IN, lx, ph, W * MOTIF_DARK_R_OUT);
+        gr.addColorStop(0,    'rgba(0,0,0,0)');
+        gr.addColorStop(MOTIF_DARK_MID_AT, `rgba(0,0,0,${MOTIF_DARK_ALPHA * MOTIF_DARK_MID})`);
+        gr.addColorStop(1,    `rgba(0,0,0,${MOTIF_DARK_ALPHA})`);
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W + 40, ph * 2);
+    });
 }
 
 // Shield bubbles (drawWorld), one baked sprite per charge, drawn scaled by the pulse. Stroked
@@ -1943,12 +1984,20 @@ function drawWorld() {
     if (depth.mouth > 0.004) {
         // Behind the ship, off the left edge: hazards arrive from the right, and that side
         // stays dark. One gradient fill, no shadowBlur.
+        // A soft layer (_softLayer): baked at full strength, depth.mouth rides globalAlpha;
+        // the radius is held to whole px so the fade repaints it every few frames, not each.
         const mx = W * DEPTH_MOUTH_X, my = H * 0.5;
         const mc = lerpClr(DEPTH_MOUTH_WARM, dayRock, DEPTH_MOUTH_TINT);
-        const mg = ctx.createRadialGradient(mx, my, 0, mx, my, depth.mouthR - mx);
-        for (const [o, a] of DEPTH_MOUTH_STOPS) mg.addColorStop(o, rgb(mc, depth.mouth * a));
-        ctx.fillStyle = mg;
-        ctx.fillRect(-20 - _apx, -20, W+40 + _apx, H+40);
+        // Over the approach it needs to reach back only to the clip at the mouth (above), so
+        // the camera's slide does not repaint it every frame.
+        const x0 = -20 - Math.min(_apx, APPROACH_LIP + APPROACH_BLEND), lw = W + 20 - x0;
+        const mr = Math.round(depth.mouthR - mx);
+        _softLayer('mouth', `${x0},${mr},${rgb(mc)}`, x0, -20, lw, H+40, 4, depth.mouth, (g) => {
+            const mg = g.createRadialGradient(mx - x0, my + 20, 0, mx - x0, my + 20, mr);
+            for (const [o, a] of DEPTH_MOUTH_STOPS) mg.addColorStop(o, rgb(mc, a));
+            g.fillStyle = mg;
+            g.fillRect(0, 0, lw, H+40);
+        });
     }
 
     // Wall arrays. topArr/botArr get a small cosmetic jag added on top of the
@@ -2629,12 +2678,15 @@ function drawWorld() {
         const a = FRENZY_WASH_ALPHA * (0.75 + 0.25 * Math.sin(gtime * FRENZY_TREM_HZ * Math.PI * 2)) * _frenzyFlicker()
                 * Math.min(1, (gtime - frenzyStartT) / 0.15);
         const washW = W * FRENZY_WASH_FRAC;
-        const wg = ctx.createLinearGradient(0, 0, washW, 0);
-        wg.addColorStop(0, `rgba(${fr},${fg},${fb},${a})`);
-        wg.addColorStop(0.35, `rgba(${fr},${fg},${fb},${a * 0.4})`);
-        wg.addColorStop(1, `rgba(${fr},${fg},${fb},0)`);
-        ctx.fillStyle = wg;
-        ctx.fillRect(0, 0, washW, H);
+        // A soft layer (_softLayer): baked at full strength, the pulse rides globalAlpha.
+        _softLayer('frenzyWash', `${fr},${fg},${fb}`, 0, 0, washW, H, 2, a, (g) => {
+            const wg = g.createLinearGradient(0, 0, washW, 0);
+            wg.addColorStop(0, `rgba(${fr},${fg},${fb},1)`);
+            wg.addColorStop(0.35, `rgba(${fr},${fg},${fb},0.4)`);
+            wg.addColorStop(1, `rgba(${fr},${fg},${fb},0)`);
+            g.fillStyle = wg;
+            g.fillRect(0, 0, washW, H);
+        });
     }
 
     // Blue-coin "Zeitblase" (constants.js SLOW_FX doc): a cool wash behind the ship, thin
@@ -2644,11 +2696,14 @@ function drawWorld() {
         const [fr, fg, fb] = SLOW_FX_RGB;
         if (slowFxVis > 0.02) {
             const washW = W * SLOW_WASH_FRAC;
-            const wg = ctx.createLinearGradient(0, 0, washW, 0);
-            wg.addColorStop(0, `rgba(${fr},${fg},${fb},${SLOW_WASH_ALPHA * slowFxVis})`);
-            wg.addColorStop(1, `rgba(${fr},${fg},${fb},0)`);
-            ctx.fillStyle = wg;
-            ctx.fillRect(0, 0, washW, H);
+            // A soft layer (_softLayer): baked at full strength, slowFxVis rides globalAlpha.
+            _softLayer('slowWash', '', 0, 0, washW, H, 4, SLOW_WASH_ALPHA * slowFxVis, (g) => {
+                const wg = g.createLinearGradient(0, 0, washW, 0);
+                wg.addColorStop(0, `rgba(${fr},${fg},${fb},1)`);
+                wg.addColorStop(1, `rgba(${fr},${fg},${fb},0)`);
+                g.fillStyle = wg;
+                g.fillRect(0, 0, washW, H);
+            });
             ctx.lineWidth = Math.max(1, PR * 0.08);
             for (let k = 0; k < SLOW_RIPPLES; k++) {
                 const u = (slowFxRipPh + k / SLOW_RIPPLES) % 1;
@@ -4266,12 +4321,14 @@ function drawRailIcon(key, cx, cy, r, color, lineW) {
 // one big drawImage step in WebKit just drops pixels, which rendered as blocky mosaic
 // on iOS), then box-blurs that small image in JS once. ctx.filter is deliberately not
 // used: WKWebView does not support it on canvas, so the look would differ per device.
-// Every later frame just stretches the small image. A menu that was not drawn for
-// 250ms re-captures, so reopening shows the current scene. Slots are counted per frame
-// (reset in draw()), so a menu opened over another menu blurs the menu below it
-// instead of reusing the first one's snapshot.
+// Every later frame just stretches the small image. A menu that was not drawn in the
+// previous frame re-captures, so reopening shows the current scene. Counted in frames,
+// not ms: with a 250 ms rule a device slower than 4 fps re-captured on every frame, and
+// the capture (a GPU readback + the JS blur, ~190 ms on a Lenovo Tab M10) kept it there.
+// Slots are counted per frame (reset in draw()), so a menu opened over another menu
+// blurs the menu below it instead of reusing the first one's snapshot.
 const _menuBlur = [];
-let _menuBlurSlot = 0;
+let _menuBlurSlot = 0, _menuBlurFrame = 0;
 function _boxBlurRGBA(px, w, h, rad) {
     const tmp = new Uint8ClampedArray(px.length);
     const pass = (src, dst, horiz) => {
@@ -4321,11 +4378,10 @@ function _captureMenuBlur(entry) {
 
 function drawMenuBackdrop(alpha) {
     const k = alpha == null ? 1 : alpha;
-    const now = performance.now();
     const slot = _menuBlurSlot++;
-    const entry = _menuBlur[slot] || (_menuBlur[slot] = { cv: null, steps: null, last: -1e9 });
-    if (!entry.cv || now - entry.last > 250) _captureMenuBlur(entry);
-    entry.last = now;
+    const entry = _menuBlur[slot] || (_menuBlur[slot] = { cv: null, steps: null, frame: -2 });
+    if (!entry.cv || entry.frame < _menuBlurFrame - 1) _captureMenuBlur(entry);
+    entry.frame = _menuBlurFrame;
 
     ctx.save();
     ctx.globalAlpha = k;
@@ -4337,12 +4393,15 @@ function drawMenuBackdrop(alpha) {
     const acc = getTheme().wallBase;
     ctx.fillStyle = `rgba(4,6,18,${0.52 * k})`;
     ctx.fillRect(0, 0, W, H);
-    const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.hypot(W, H) * 0.6);
-    g.addColorStop(0,   rgb(acc, 0.08 * k));
-    g.addColorStop(0.55, 'rgba(0,0,0,0)');
-    g.addColorStop(1,   `rgba(0,0,0,${0.50 * k})`);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    // A soft layer (_softLayer): baked at full strength, k rides globalAlpha.
+    _softLayer('menuVignette', rgb(acc), 0, 0, W, H, 4, k, (g) => {
+        const gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.hypot(W, H) * 0.6);
+        gr.addColorStop(0,   rgb(acc, 0.08));
+        gr.addColorStop(0.55, 'rgba(0,0,0,0)');
+        gr.addColorStop(1,   'rgba(0,0,0,0.50)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+    });
 }
 
 function drawMenuPanel(x, y, w, h, r) {
@@ -7354,7 +7413,7 @@ function drawDeathFreeze() {
 }
 
 function draw() {
-    _menuBlurSlot = 0;
+    _menuBlurSlot = 0; _menuBlurFrame++;
     drawWorld();
     drawHUD();
     if (phase === 'title') drawTitleScreen();
