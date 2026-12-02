@@ -177,10 +177,37 @@ const _stonePatternCanvas = _buildStonePattern();
 // Paints the tiled stone pattern into the current clip region, scrolling in
 // sync with scrollX. Caller is responsible for clipping to the wall shape
 // first (ctx.save()/clip()) and restoring afterward.
+//
+// The pattern is the tile already scaled to device pixels (smoothed once, here) and
+// sampled 1:1 without filtering. Sampling the 72px tile with filtering at the raster
+// scale every frame was the walls' main cost on a Redmi A5 (Mali, native app,
+// 2026-12-02): a frozen deep scene went from 133 to 83 ms, with the texture matching
+// the old one to 5/255 at most. Without CanvasPattern.setTransform it falls back to that.
+let _stonePat = null, _stonePatRs = 0, _stonePatSharp = false;
+function _stonePattern() {
+    const rs = _RASTER_SCALE;
+    if (_stonePat && _stonePatRs === rs) return _stonePat;
+    _stonePatRs = rs;
+    const n = Math.max(1, Math.round(STONE_TILE * rs));
+    const c = document.createElement('canvas');
+    c.width = c.height = n;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = true;
+    g.drawImage(_stonePatternCanvas, 0, 0, n, n);
+    const pat = ctx.createPattern(c, 'repeat');
+    if (pat && typeof pat.setTransform === 'function' && typeof DOMMatrix === 'function') {
+        pat.setTransform(new DOMMatrix([STONE_TILE / n, 0, 0, STONE_TILE / n, 0, 0]));
+        _stonePatSharp = true;
+        return (_stonePat = pat);
+    }
+    _stonePatSharp = false;
+    return (_stonePat = ctx.createPattern(_stonePatternCanvas, 'repeat'));
+}
 function _paintStonePattern(scrollX, alpha = 0.5) {
-    const pat = ctx.createPattern(_stonePatternCanvas, 'repeat');
+    const pat = _stonePattern();
     ctx.save();
     ctx.globalAlpha = alpha;
+    if (_stonePatSharp) ctx.imageSmoothingEnabled = false;
     ctx.translate(-(scrollX % STONE_TILE), 0);
     ctx.fillStyle = pat;
     ctx.fillRect(scrollX % STONE_TILE - 4, -8, W + 8, H + 16);
@@ -1826,6 +1853,39 @@ function drawMotifDark() {
     ctx.fillRect(-20, -20, W + 40, H + 40);
 }
 
+// Shield bubbles (drawWorld), one baked sprite per charge, drawn scaled by the pulse. Stroked
+// live with shadowBlur, each ring made the GPU render its blur mask off-screen in the middle of
+// a full frame: on a Redmi A5 (Mali, native app, 2026-12-02) one shield took a frozen scene
+// from 33 to 67 ms. A sprite is a plain textured quad. The look is the same: the bubble fill,
+// then the rim with its glow, both at the pulse's rest size; shadowBlur ignores the
+// transform, so 10 here is the same 10 device px it was on the main canvas.
+const _shieldSprites = [];
+function _shieldBubbleSprite(i) {
+    const r = PR * (2.0 + i * 0.7), rs = _RASTER_SCALE;
+    const old = _shieldSprites[i];
+    if (old && old.r === r && old.rs === rs) return old;
+    const side = Math.ceil((r + 2 + 24 / rs) * 2 * rs);   // rim + glow, with room to spare
+    const half = side / (2 * rs);
+    const c = document.createElement('canvas');
+    c.width = c.height = side;
+    const g = c.getContext('2d');
+    g.setTransform(rs, 0, 0, rs, half * rs, half * rs);
+    g.beginPath();
+    g.arc(0, 0, r, 0, Math.PI * 2);
+    const grad = g.createRadialGradient(0, 0, r * 0.3, 0, 0, r);
+    grad.addColorStop(0,    'rgba(200,110,255,0.04)');
+    grad.addColorStop(0.75, 'rgba(190,80,255,0.09)');
+    grad.addColorStop(1,    'rgba(185,60,255,0.28)');
+    g.fillStyle = grad;
+    g.fill();
+    g.strokeStyle = `rgba(215,160,255,${Math.max(0.55 - i * 0.12, 0.22)})`;
+    g.lineWidth   = 1.6;
+    g.shadowColor = 'rgba(180,50,255,0.75)';
+    g.shadowBlur  = 10;
+    g.stroke();
+    return (_shieldSprites[i] = { cv: c, r: r, rs: rs, half: half });
+}
+
 function drawWorld() {
     const ox = shake > 0 ? (Math.random()-0.5)*shake : 0;
     const oy = shake > 0 ? (Math.random()-0.5)*shake : 0;
@@ -2701,22 +2761,10 @@ function drawWorld() {
         const sp = 1 + 0.10 * Math.sin(gtime * 6);
         let rOuter = PR * 2.0;
         for (let i = 0; i < shieldCount; i++) {
-            const r = PR * (2.0 + i * 0.7) * sp;
-            rOuter = r;
-            ctx.beginPath();
-            ctx.arc(PX, py, r, 0, Math.PI*2);
-            const grad = ctx.createRadialGradient(PX, py, r * 0.3, PX, py, r);
-            grad.addColorStop(0,    'rgba(200,110,255,0.04)');
-            grad.addColorStop(0.75, 'rgba(190,80,255,0.09)');
-            grad.addColorStop(1,    'rgba(185,60,255,0.28)');
-            ctx.fillStyle = grad;
-            ctx.fill();
-            ctx.strokeStyle = `rgba(215,160,255,${Math.max(0.55 - i * 0.12, 0.22)})`;
-            ctx.lineWidth   = 1.6;
-            ctx.shadowColor = 'rgba(180,50,255,0.75)';
-            ctx.shadowBlur  = 10;
-            ctx.stroke();
-            ctx.shadowBlur  = 0;
+            const spr = _shieldBubbleSprite(i);
+            const h = spr.half * sp;
+            rOuter = spr.r * sp;
+            ctx.drawImage(spr.cv, PX - h, py - h, h * 2, h * 2);
         }
         // glossy highlight on the outermost bubble
         ctx.beginPath();

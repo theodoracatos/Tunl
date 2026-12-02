@@ -123,3 +123,18 @@ Pure function of world-x via `sectorAt`, draw-only, no gameplay value touched, s
 device and not `isWeb()`-gated. `document.body.style.backgroundColor` follows the lift, which
 only changes during a step (a few dozen writes per run, not per frame).
 
+
+## Frame cost on low-end Android (2026-12-02)
+
+Measured in the **native app** on a Redmi A5 (Mali-G57, `ro.config.low_ram=true`), never in a
+browser (method: `reference_perf_bench_method` memory). Absolute frame times drift over a
+session there; only an A/B alternated inside one run of a frozen scene counts.
+- **No `shadowBlur` on a stroked or large path drawn every frame.** Skia renders the blur
+  mask off-screen in the middle of the frame; on that Mali one shield ring doubled a 33 ms
+  frame. Bake the shape and its glow into a sprite once and `drawImage` it
+  (`_shieldBubbleSprite`). Blurred small rects, filled circles and text measured free.
+- **Repeat patterns are sampled 1:1 and unfiltered**: `_stonePattern()` pre-scales the tile
+  to device pixels (smoothed once) and fills with `imageSmoothingEnabled = false`. Filtered
+  sampling of the logical-px tile was the walls' main cost (deep frame 117 -> 83 ms).
+- Measured free there: full-screen gradients (the mouth light), crystals, coins, the 3D
+  ship, the HUD, `clip()`. The biggest remaining lever is the raster scale, a visual call.
