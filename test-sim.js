@@ -2647,6 +2647,41 @@ const FAKE_AC = `(() => {
     check(`the magnet, invulnerability, best-run and death-marker rings add no live blur (${JSON.stringify(rg)})`,
         rg.magnet === rg.calm && rg.invuln === rg.calm && rg.marker === rg.calm && rg.deaths === rg.calm && rg.stamps >= 4);
 
+    // Blurs that change every frame - the ON FIRE and record pops, the death reticle, the
+    // continue offer's countdown arc - go through _liveGlow: the blur only in its layer pass
+    // (one shadowBlur per call), never on the game canvas. Live, each cost 10-20 ms a frame
+    // on a Redmi A5.
+    const lg = boot()(`(() => {
+        die = () => false; startPlay();
+        for (let i = 0; i < 40; i++) { holding = i % 2 === 0; update(1 / 60); }
+        // The fake context keeps no state stack: give it one for the fields _liveGlow uses.
+        const F = ['globalAlpha', 'globalCompositeOperation', 'shadowOffsetX'];
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.shadowOffsetX = 0;
+        const stk = [], SV = ctx.save, RS = ctx.restore;
+        ctx.save = function () { stk.push(F.map(f => ctx[f])); };
+        ctx.restore = function () { const t = stk.pop(); if (t) F.forEach((f, i) => ctx[f] = t[i]); };
+        // A layer pass sets the blur with the shape pushed off the layer (shadowOffsetX >= 1000).
+        let layer = 0, live = 0;
+        Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get: () => 0, set: v => { if (v > 0) { if (ctx.shadowOffsetX >= 1000) layer++; else live++; } } });
+        const LG = _liveGlow; let calls = 0;
+        const probe = (set) => {
+            set(); _liveGlow = function () { calls++; return LG.apply(this, arguments); };
+            layer = live = 0; calls = 0; draw(); const l1 = layer, v1 = live, c1 = calls;
+            _liveGlow = function () {}; layer = live = 0; draw(); const v0 = live;
+            _liveGlow = LG; return { calls: c1, layer: l1, live: v1 - v0 };
+        };
+        const out = {};
+        out.onFire = probe(() => { onFireFlash = 0.5; }); onFireFlash = 0;
+        out.record = probe(() => { pbFlash = 0.5; }); pbFlash = 0;
+        phase = 'dead'; deathHitX = PX + PR * 3; deathHitY = py; deathHitR = PR;
+        out.reticle = probe(() => { continueOfferPending = false; deadT = 0.3; });
+        out.offer = probe(() => { continueOfferPending = true; deadT = DEATH_REPLAY_SEC + 0.5; });
+        delete ctx.shadowBlur; ctx.save = SV; ctx.restore = RS;
+        return out;
+    })()`);
+    check(`the ON FIRE and record pops, the death reticle and the continue arc blur in a layer (${JSON.stringify(lg)})`,
+        Object.values(lg).every(v => v.calls >= 1 && v.layer === v.calls && v.live === 0));
+
     // draw() starts by clearing the whole canvas, untransformed: Chromium then drops its copy
     // of the last frame (~13% of a frame on a PowerVR tablet). Anything drawn before it, or a
     // clear under the game's scale, loses that.

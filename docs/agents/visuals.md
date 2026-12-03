@@ -200,6 +200,14 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
   the pitch). Each blurred stroke was 13-22 ms a frame on the Mali while the state lasted
   (live 39 -> 17, 31 -> 17, marker 29 -> 17 ms). Sweep the run states (`magnetTime`, `invulnT`, `warpTime`,
   `frenzyTime`, `onFire`, ...) when benching: a plain flight shows none of them.
+- **A blur that changes every frame goes through `_liveGlow`**: its shadow is rendered in a
+  small offscreen layer (shape off the layer, shadow offset back in, `willReadFrequently`)
+  and copied in; the shape is drawn live without blur on top. On the game canvas such a blur
+  is a mid-frame render pass of its own on a tiler; in the layer it measured as free (frozen,
+  per draw: continue arc 25 -> 6, reticle 23 -> 8, ON FIRE / record pops 25 -> 10-15 ms on the
+  Mali), pixels within 9/255 there and 7/255 in WebKit. Use it for a new animated glow; a
+  glow that only moves or fades is a stamp (`_glowStamp`, `_ringGlowStamp`). Drawing the
+  shape itself in the layer changed its edges by up to 75/255 (CPU vs GPU anti-aliasing).
 - **Low-memory Android phones raster at `LOWMEM_RASTER_MAX`** (`constants.js`, Android app,
   `navigator.deviceMemory <= 2`; user's call for 20.0): fill rate is their limit.
 - **The apps draw the city skyline flat** (`approach.js`, `CITY_FLAT` per frame, web keeps

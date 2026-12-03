@@ -2714,3 +2714,8 @@ A sweep of the run states found two more blurred strokes held for seconds at a t
 magnet ring and the hit-invulnerability ring, now glow stamps (`_ringGlowStamp`), and the
 best-run marker's ring and the death markers the same way (a beginner's markers bunch up in
 the first sectors: six on screen held the Redmi at ~10 fps).
+For blurs that change every frame (the continue offer's countdown arc, the death reticle,
+the ON FIRE and record pops) no stamp fits; drawing the blur into a small offscreen layer
+measured as free on both GPUs (`_liveGlow`). The first version drew the shapes in the layer
+too and their edges came out up to 75/255 off (CPU anti-aliasing); the layer now holds the
+shadow only.

@@ -2034,6 +2034,45 @@ function _glowStamp(key, ox, oy, bx0, by0, bx1, by1, padDev, fn, blitAlpha = 1) 
     ctx.restore();
 }
 
+// Live glows: the shadow of a draw that changes every frame (a sweeping arc, a growing ring)
+// is rendered in a small offscreen layer, shadow only (the shape lands off the layer, its
+// shadow offset back in), and copied 1:1 onto the game canvas; the shape itself is then drawn
+// live without blur, so its edges stay the game canvas's own. On a tiling GPU (Mali, PowerVR)
+// a shadowBlur on the game canvas costs a mid-frame render pass of its own, 10-20 ms on a
+// Redmi A5; the same blur in a small layer measured as free (native app, 2026-12-03).
+// fn(g, glow) draws in the caller's coordinates inside x0..x1, y0..y1 (padDev device px of
+// blur around that), setting its shadow only when glow is true; slot picks a reusable layer.
+// All of fn's shadows go under all of its shapes. A rotated frame draws it live instead.
+const _liveGlowLayers = [];
+function _liveGlow(slot, x0, y0, x1, y1, padDev, fn) {
+    const m = ctx.getTransform();
+    if (m.b !== 0 || m.c !== 0 || m.a <= 0 || m.d <= 0 || ctx.globalCompositeOperation !== 'source-over') {
+        ctx.save(); fn(ctx, true); ctx.restore(); return;
+    }
+    const dx = Math.floor(m.a * x0 + m.e - padDev), dy = Math.floor(m.d * y0 + m.f - padDev);
+    const w = Math.ceil(m.a * x1 + m.e + padDev) - dx, h = Math.ceil(m.d * y1 + m.f + padDev) - dy;
+    if (w <= 0 || h <= 0) return;
+    let L = _liveGlowLayers[slot];
+    if (!L || L.cv.width < w || L.cv.height < h) {
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(w, L ? L.cv.width : 0); cv.height = Math.max(h, L ? L.cv.height : 0);
+        L = _liveGlowLayers[slot] = { cv, g: cv.getContext('2d', { willReadFrequently: true }) };
+    }
+    const g = L.g, off = L.cv.width + 1000;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.setTransform(m.a, 0, 0, m.d, m.e - dx - off, m.f - dy);
+    g.globalAlpha = ctx.globalAlpha;
+    g.save(); g.shadowOffsetX = off; fn(g, true); g.restore();
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(L.cv, 0, 0, w, h, dx, dy, w, h);
+    ctx.restore();
+    ctx.save(); fn(ctx, false); ctx.restore();
+}
+
 // The glow of a stroked circle of radius r round (cx, cy) as a glow stamp: the stroke's shadow
 // only, baked at full strength and drawn at alpha (the live stroke on top is the caller's).
 // In a frame _glowStamp cannot stamp it draws shadow and stroke live at that alpha instead.
@@ -3069,15 +3108,17 @@ function drawWorld() {
     if (onFireFlash > 0 && phase === 'play') {
         const ofa   = onFireFlash;
         const ringR = PR * (1.6 + (1 - ofa) * 9);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(PX, py, ringR, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(255,140,30,${ofa * 0.8})`;
-        ctx.lineWidth   = Math.max(1, PR * 0.35 * ofa);
-        ctx.shadowColor = 'rgba(255,130,30,0.9)';
-        ctx.shadowBlur  = 20 * ofa;
-        ctx.stroke();
-        ctx.restore();
+        // Its blur is drawn in an offscreen layer (_liveGlow): live it was ~15 ms a frame on
+        // a Redmi A5 for the third of a second the ring grows (native app, 2026-12-03).
+        const rb = ringR + PR * 0.35 * ofa;
+        _liveGlow(1, PX - rb, py - rb, PX + rb, py + rb, 20 * 1.6 + 2, (g, glow) => {
+            g.beginPath();
+            g.arc(PX, py, ringR, 0, Math.PI * 2);
+            g.strokeStyle = `rgba(255,140,30,${ofa * 0.8})`;
+            g.lineWidth   = Math.max(1, PR * 0.35 * ofa);
+            if (glow) { g.shadowColor = 'rgba(255,130,30,0.9)'; g.shadowBlur = 20 * ofa; }
+            g.stroke();
+        });
     }
 
     // New-record pop - one quick gold expanding ring the frame live score passes the
@@ -3087,15 +3128,17 @@ function drawWorld() {
     if (pbFlash > 0 && phase === 'play') {
         const pfa   = pbFlash;
         const ringR = PR * (1.6 + (1 - pfa) * 9);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(PX, py, ringR, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(255,210,50,${pfa * 0.85})`;
-        ctx.lineWidth   = Math.max(1, PR * 0.35 * pfa);
-        ctx.shadowColor = 'rgba(255,200,40,0.9)';
-        ctx.shadowBlur  = 20 * pfa;
-        ctx.stroke();
-        ctx.restore();
+        // Its blur is drawn in an offscreen layer (_liveGlow): live it was ~15 ms a frame on
+        // a Redmi A5 for the third of a second the ring grows (native app, 2026-12-03).
+        const rb = ringR + PR * 0.35 * pfa;
+        _liveGlow(3, PX - rb, py - rb, PX + rb, py + rb, 20 * 1.6 + 2, (g, glow) => {
+            g.beginPath();
+            g.arc(PX, py, ringR, 0, Math.PI * 2);
+            g.strokeStyle = `rgba(255,210,50,${pfa * 0.85})`;
+            g.lineWidth   = Math.max(1, PR * 0.35 * pfa);
+            if (glow) { g.shadowColor = 'rgba(255,200,40,0.9)'; g.shadowBlur = 20 * pfa; }
+            g.stroke();
+        });
     }
 
     // Shield bubble (one nested translucent bubble per charge)
@@ -7726,25 +7769,28 @@ function drawDeathFreeze() {
     ctx.save();
     ctx.lineCap = 'round';
 
-    // Contracting lock-on ring
-    ctx.beginPath();
-    ctx.arc(deathHitX, deathHitY, rr, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(255,90,60,${a * 0.95})`;
-    ctx.lineWidth   = Math.max(2, PR * 0.16);
-    ctx.shadowColor = `rgba(255,70,40,${a * 0.8})`;
-    ctx.shadowBlur  = 16;
-    ctx.stroke();
-
-    // Four ticks riding in with it - reads as a reticle rather than a second explosion
-    for (let i = 0; i < 4; i++) {
-        const ang = Math.PI / 4 + i * Math.PI / 2;
-        const c = Math.cos(ang), sN = Math.sin(ang);
-        ctx.beginPath();
-        ctx.moveTo(deathHitX + c * rr * 1.18, deathHitY + sN * rr * 1.18);
-        ctx.lineTo(deathHitX + c * rr * 1.62, deathHitY + sN * rr * 1.62);
-        ctx.stroke();
-    }
-    ctx.shadowBlur = 0;
+    // Contracting lock-on ring and four ticks riding in with it - reads as a reticle rather
+    // than a second explosion. Blurred in an offscreen layer (_liveGlow): it changes size
+    // every frame.
+    const rt = rr * 1.62 + PR * 0.16;
+    _liveGlow(2, deathHitX - rt, deathHitY - rt, deathHitX + rt, deathHitY + rt, 16 * 1.6 + 2, (g, glow) => {
+        g.lineCap = 'round';
+        g.beginPath();
+        g.arc(deathHitX, deathHitY, rr, 0, Math.PI * 2);
+        g.strokeStyle = `rgba(255,90,60,${a * 0.95})`;
+        g.lineWidth   = Math.max(2, PR * 0.16);
+        if (glow) { g.shadowColor = `rgba(255,70,40,${a * 0.8})`; g.shadowBlur = 16; }
+        g.stroke();
+        for (let i = 0; i < 4; i++) {
+            const ang = Math.PI / 4 + i * Math.PI / 2;
+            const c = Math.cos(ang), sN = Math.sin(ang);
+            g.beginPath();
+            g.moveTo(deathHitX + c * rr * 1.18, deathHitY + sN * rr * 1.18);
+            g.lineTo(deathHitX + c * rr * 1.62, deathHitY + sN * rr * 1.62);
+            g.stroke();
+        }
+        g.shadowBlur = 0;
+    });
 
     // Steady inner ring on the object itself, so the eye lands on it once the outer
     // ring has finished contracting.
@@ -8607,16 +8653,20 @@ function drawContinueOffer() {
     ctx.lineWidth   = 4;
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 1.18, -Math.PI / 2, -Math.PI / 2 + remain * Math.PI * 2);
-    ctx.strokeStyle = `rgba(120,220,255,${a * 0.85})`;
-    ctx.lineWidth   = 4;
-    ctx.lineCap     = 'round';
-    ctx.shadowColor = `rgba(120,220,255,${a * 0.6})`;
-    ctx.shadowBlur  = 14;
-    ctx.stroke();
-    ctx.shadowBlur  = 0;
-    ctx.lineCap     = 'butt';
+    // The sweeping arc changes every frame, so its blur is drawn in an offscreen layer
+    // (_liveGlow): on the game canvas it was ~19 ms of every frame of the offer on a Redmi A5.
+    const ra = r * 1.18 + 2;
+    _liveGlow(0, cx - ra, cy - ra, cx + ra, cy + ra, 14 * 1.6 + 2, (g, glow) => {
+        g.beginPath();
+        g.arc(cx, cy, r * 1.18, -Math.PI / 2, -Math.PI / 2 + remain * Math.PI * 2);
+        g.strokeStyle = `rgba(120,220,255,${a * 0.85})`;
+        g.lineWidth   = 4;
+        g.lineCap     = 'round';
+        if (glow) { g.shadowColor = `rgba(120,220,255,${a * 0.6})`; g.shadowBlur = 14; }
+        g.stroke();
+        g.shadowBlur  = 0;
+        g.lineCap     = 'butt';
+    });
 
     ctx.beginPath();
     ctx.arc(cx, cy, r * 0.82, 0, Math.PI * 2);
