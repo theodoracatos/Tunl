@@ -2581,6 +2581,41 @@ const FAKE_AC = `(() => {
     check(`the 3D ship fills its ${s.faces} faces once each, no stroke, grown outward either winding`,
         s.faces > 20 && s.strokes === 0 && s.fills >= s.faces && s.fills <= s.faces + 6 && s.out);
 
+    // The star's contour light strokes only the hull's outline edges while the hull is opaque
+    // (draw.js _fzTraceOutline): an edge covered by visible faces on both sides is hidden by
+    // the hull drawn next. Checked against coverage, not the side test: just off every edge's
+    // middle, a side no visible face covers must have its edge stroked, and a skipped edge must
+    // be covered on both sides. A blinking (invulnerable) hull keeps every edge.
+    const fz = boot()(`(() => {
+        die = () => false; startPlay(); for (let i = 0; i < 120; i++) { holding = i % 3 === 0; update(1 / 60); }
+        const inPoly = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+            if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; } return c; };
+        const rec = mode => { const segs = []; let last = null; const mv = ctx.moveTo, lt = ctx.lineTo;
+            ctx.moveTo = (x, y) => { last = [x, y]; }; ctx.lineTo = (x, y) => { segs.push([last, [x, y]]); last = [x, y]; };
+            _frenzyContour(PX, py, PR, [200, 220, 255], 1, mode); ctx.moveTo = mv; ctx.lineTo = lt; return segs; };
+        let missing = 0, opened = 0, edges = 0, outl = 0, full = 0;
+        for (const sweep of [-1, 0, 0.6, 1]) for (const pitch of [-0.4, 0, 0.35]) {
+            shipSweep = sweep; shipPitch = pitch;
+            const o = rec(true), f = rec(false); outl += o.length; full += f.length;
+            const has = (A, B) => o.some(([a, b]) => (a[0] === A[0] && a[1] === A[1] && b[0] === B[0] && b[1] === B[1]) || (a[0] === B[0] && a[1] === B[1] && b[0] === A[0] && b[1] === A[1]));
+            for (const v of _ship3dVis) { const P = v.P; for (let i = 0; i < P.length; i++) {
+                const A = P[i], B = P[(i + 1) % P.length], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy);
+                if (L < 0.05) continue; edges++;
+                const e = 0.02, mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2, nx = -dy / L * e, ny = dx / L * e;
+                const cov = (x, y) => _ship3dVis.some(w => inPoly(w.P, x, y));
+                const open = !cov(mx + nx, my + ny) || !cov(mx - nx, my - ny);
+                if (open) { opened++; if (!has(A, B)) missing++; }
+            } }
+        }
+        const args = []; const FC = _frenzyContour;
+        _frenzyContour = function () { args.push(arguments[5]); return FC.apply(this, arguments); };
+        frenzyTime = FRENZY_SEC * 0.6; invulnT = 0; draw(); invulnT = 0.15; draw(); invulnT = 0;
+        _frenzyContour = FC;
+        return { edges, opened, missing, outl, full, args };
+    })()`);
+    check(`the star's contour strokes ${fz.outl} outline edges instead of ${fz.full}, none of the ${fz.opened} open ones (of ${fz.edges}) missing; a blinking hull gets them all (${JSON.stringify(fz.args)})`,
+        fz.edges > 500 && fz.opened > 100 && fz.missing === 0 && fz.outl < fz.full * 0.45 && fz.args.length === 2 && fz.args[0] === true && fz.args[1] === false);
+
     // The title's U glow pulses; it is drawn from at most LOGO_GLOW_LEVELS baked stamps
     // (_glowStamp), never re-baked per frame - a pulsing shadowBlur was ~28 ms a frame on a Mali.
     const u = boot()(`(() => {

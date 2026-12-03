@@ -961,15 +961,61 @@ function _frenzyFlicker() {
 // rings add up with each other. Drawn before the hull, so only the part outside shows.
 // Called inside the ship's pitch rotation; the flat hull (no _SHIP3D) goes without.
 const _FZ_CONTOUR_RINGS = [[1, 0.10], [0.68, 0.13], [0.41, 0.18], [0.18, 0.26]];
-function _frenzyContour(x, y, r, lc, a) {
+// Outline only (2026-12-03): an edge that visible faces cover from both sides lies inside the
+// hull, and the opaque hull drawn next hides everything its stroke paints there - outside the
+// hull the nearest drawn line is always an outline edge. So with an opaque hull (`outline`)
+// only the other edges are stroked, as round-capped segments: the same union of round strokes,
+// about a quarter of the edges, the star ~27 -> ~19 ms a frame on an iPad 6 (native app).
+// Edge ids per face are static (unswung points; faces of different swing parts never share an
+// id, the swing moves them apart); `dir` orients each edge one way for the side test.
+const _fzEdgeIds = new Map();
+let _fzEdgeFlags = new Uint8Array(64);
+function _fzFaceEdges(f) {
+    if (f.fzE) return f.fzE;
+    const key = q => f.swing + ':' + q[0] + ',' + q[1] + ',' + q[2], n = f.p.length, id = [], dir = [];
+    for (let i = 0; i < n; i++) {
+        const ka = key(f.p[i]), kb = key(f.p[(i + 1) % n]), k = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+        if (!_fzEdgeIds.has(k)) _fzEdgeIds.set(k, _fzEdgeIds.size);
+        id.push(_fzEdgeIds.get(k)); dir.push(ka < kb ? 1 : -1);
+    }
+    if (_fzEdgeFlags.length < _fzEdgeIds.size) _fzEdgeFlags = new Uint8Array(_fzEdgeIds.size * 2);
+    return (f.fzE = { id, dir });
+}
+function _fzTraceOutline(vis) {
+    const fl = _fzEdgeFlags;
+    for (const v of vis) _fzFaceEdges(v.f);
+    fl.fill(0);
+    for (const v of vis) {   // 1: a face lies left of the edge, 2: right (screen space, edge's own direction)
+        const P = v.P, n = P.length, E = v.f.fzE;
+        let cx = 0, cy = 0; for (const q of P) { cx += q[0]; cy += q[1]; } cx /= n; cy /= n;
+        for (let i = 0; i < n; i++) {
+            const A = P[i], B = P[(i + 1) % n];
+            const c = E.dir[i] * ((B[0] - A[0]) * (cy - A[1]) - (B[1] - A[1]) * (cx - A[0]));
+            if (c > 0) fl[E.id[i]] |= 1; else if (c < 0) fl[E.id[i]] |= 2;
+        }
+    }
+    for (const v of vis) {
+        const P = v.P, n = P.length, E = v.f.fzE;
+        for (let i = 0; i < n; i++) {
+            const e = E.id[i];
+            if ((fl[e] & 3) === 3 || (fl[e] & 4)) continue;
+            fl[e] |= 4;
+            const A = P[i], B = P[(i + 1) % n];
+            ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]);
+        }
+    }
+}
+function _frenzyContour(x, y, r, lc, a, outline) {
     if (!_SHIP3D) return;
     const vis = _ship3dProject(x, y, r);
     const breath = 0.85 + 0.15 * Math.sin(gtime * FRENZY_TREM_HZ / 4 * Math.PI * 2);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    for (const v of vis) { const P = v.P; ctx.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) ctx.lineTo(P[i][0], P[i][1]); ctx.closePath(); }
+    if (outline) _fzTraceOutline(vis);
+    else for (const v of vis) { const P = v.P; ctx.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) ctx.lineTo(P[i][0], P[i][1]); ctx.closePath(); }
     for (const [w, al] of _FZ_CONTOUR_RINGS) {
         ctx.lineWidth = 2 * FRENZY_CONTOUR_W * PR * w;
         ctx.strokeStyle = `rgba(${lc[0]},${lc[1]},${lc[2]},${al * a * breath})`;
@@ -1645,7 +1691,7 @@ function _ship3dProject(x, y, r) {
         let depth = 0;
         for (const q of p) depth += q[2] * sp - q[1] * cp;
         const P = p.map(q => [x + q[0] * r, y - (q[2] * cp + q[1] * sp) * r]);
-        vis.push({ p, P, kind: f.kind, d: 0.74 * su + 0.60 * nT + 0.12 * sx, depth: depth / p.length, swing: f.swing, cover: f.cover });
+        vis.push({ f, p, P, kind: f.kind, d: 0.74 * su + 0.60 * nT + 0.12 * sx, depth: depth / p.length, swing: f.swing, cover: f.cover });
     }
     // The glove hides its panel's root (the panel is thinner and slides into it): a glove
     // face is drawn after every panel face on its side, whatever the depths say. Plain depth
@@ -3287,7 +3333,7 @@ function drawWorld() {
         const fzOn = frenzyTime > 0 && phase === 'play';
         const fzA = fzOn ? _frenzyFlicker() : 0;
         const fzLite = fzOn ? sk.shadow.map(c => Math.round(c + (255 - c) * 0.35)) : null;
-        if (fzOn) _frenzyContour(PX, py, PR, fzLite, fzA);
+        if (fzOn) _frenzyContour(PX, py, PR, fzLite, fzA, invulnAlpha >= 1);   // a blinking hull shows the inner edges
         ctx.globalAlpha = invulnAlpha;
         // During a star the ship's own round glow (blur) steps aside for the contour light.
         drawFlightShip(PX, py, PR, phase === 'dead' ? '#ff4040' : sk.color, sr, sg, sb, fzOn ? 0 : 20, phase !== 'dead', phase === 'dead' ? 0 : paintOf(activeSkin));

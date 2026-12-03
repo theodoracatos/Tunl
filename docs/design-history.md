@@ -2727,3 +2727,10 @@ title 23 -> 29 fps, approach 38 -> 46, S0-S2 28 -> 45-51, S3-S9 24-27 -> 34-46. 
 look-identical fix the Lenovo stayed per-frame bound (fixed compositing over its 1434x780
 raster), so pixel count was the remaining lever. Chromium rounds deviceMemory to a power of
 two, so ~6 GB devices fall in the class as well.
+
+20.0, iOS check (2026-12-03): iPhone 12 mini 57-60 fps everywhere (native app, autopilot run
+with ON FIRE, magnet, invuln, markers, death, title). The iPad 6 held 50-58 except during a
+star: `_frenzyContour` stroked every visible face edge four times, 27.5 ms a frame (17 without
+the contour). It now strokes only edges that visible faces do not cover from both sides:
+19.4 ms, look unchanged. Counting shared edges instead of the side test was tried as a
+mutation and dropped open edges (a fin's root edge is shared by two visible faces on one side).

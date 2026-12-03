@@ -52,7 +52,10 @@ scratch), the shield is not spent. Speed is unchanged - that is what separates i
   D "Sternfunkeln", glints at the page's strength 1.4). `_frenzyContour` strokes the live
   hull faces (`_ship3dProject`, so sweep, roll and pitch are followed; never a baked sprite -
   the wings change shape) in `_FZ_CONTOUR_RINGS`, one `stroke()` per ring so overlapping faces
-  don't add up; `_frenzyGlints` pops a four-point star at nose, wingtips (`_ship3dTip`) and
+  don't add up. With an opaque hull only the outline edges are stroked (`_fzTraceOutline`: an
+  edge visible faces cover from both sides is hidden by the hull; decided by a side test, not
+  by counting shared edges - counting dropped open edges at the fins, `test-sim.js` checks
+  coverage); a blinking invulnerable hull keeps every edge. iPad 6: the star 27.5 -> 19.4 ms; `_frenzyGlints` pops a four-point star at nose, wingtips (`_ship3dTip`) and
   tail, one per 8th. **No ball** (user, 2026-09-28: "weniger eine Kugel"): no round aura,
   the ship's own round glow (`blur`) is off during a star, and the star's trail starts at
   `SHIP_NOZZLE_X` as soft gradient puffs (the plain trail's full-size hard discs end on the

@@ -208,6 +208,9 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
   Mali), pixels within 9/255 there and 7/255 in WebKit. Use it for a new animated glow; a
   glow that only moves or fades is a stamp (`_glowStamp`, `_ringGlowStamp`). Drawing the
   shape itself in the layer changed its edges by up to 75/255 (CPU vs GPU anti-aliasing).
+- **The star's contour strokes outline edges only** (`_fzTraceOutline`, frenzy.md): four wide
+  strokes of all ~170 faces' edges held an iPad 6 at ~36 fps during a star; ~a quarter of the
+  edges look the same (WebKit max 37/255 at ~100 px of round-join anti-aliasing).
 - **Low-memory Android devices raster at `LOWMEM_RASTER_MAX`** (`constants.js`, Android app,
   `navigator.deviceMemory <= LOWMEM_DEVICE_MEMORY_MAX`; user's call for 20.0, phones and the
   Lenovo-class tablets): fill rate is their limit. Chromium rounds deviceMemory to a power
