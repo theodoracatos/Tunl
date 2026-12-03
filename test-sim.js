@@ -2560,6 +2560,39 @@ const FAKE_AC = `(() => {
         return { open, reopen: caps - open };
     })()`);
     check(`the menu blur is captured once per opening, even at 2.5 fps (${JSON.stringify(m)})`, m.open === 1 && m.reopen === 1);
+
+    // The 3D ship fills each visible face once, grown by half a hairline (draw.js _traceGrown),
+    // instead of fill + same-colour stroke: ~170 faces, so the stroke doubled the draw calls.
+    // Grown means outward whichever way the face winds - an inverted sign shrank every face
+    // and the hull fell apart into its seams.
+    const s = g(`(() => {
+        let fills = 0, strokes = 0; const F = ctx.fill, S = ctx.stroke;
+        ctx.fill = function () { fills++; }; ctx.stroke = function () { strokes++; };
+        drawShip3D(PX, py, PR, '#dfe8ff', 120, 200, 255, 20, true, 0);
+        ctx.fill = F; ctx.stroke = S;
+        const pts = [], mv = ctx.moveTo, lt = ctx.lineTo;
+        ctx.moveTo = (x, y) => pts.push([x, y]); ctx.lineTo = (x, y) => pts.push([x, y]);
+        const sq = [[0, 0], [10, 0], [10, 10], [0, 10]];
+        _traceGrown(sq, 0.5); _traceGrown([...sq].reverse(), 0.5);
+        ctx.moveTo = mv; ctx.lineTo = lt;
+        const out = pts.every(([x, y]) => Math.abs(Math.abs(x - 5) - 5.5) < 1e-9 && Math.abs(Math.abs(y - 5) - 5.5) < 1e-9);
+        return { faces: _ship3dVis.length, fills, strokes, out };
+    })()`);
+    check(`the 3D ship fills its ${s.faces} faces once each, no stroke, grown outward either winding`,
+        s.faces > 20 && s.strokes === 0 && s.fills >= s.faces && s.fills <= s.faces + 6 && s.out);
+
+    // The title's U glow pulses; it is drawn from at most LOGO_GLOW_LEVELS baked stamps
+    // (_glowStamp), never re-baked per frame - a pulsing shadowBlur was ~28 ms a frame on a Mali.
+    const u = boot()(`(() => {
+        let bakes = 0; const mk = document.createElement;
+        document.createElement = function (t) { if (new Error().stack.includes('_glowStamp')) bakes++; return mk.call(this, t); };
+        startPlay(); phase = 'title'; titleT = 5; showNotifPrompt = false;
+        for (let i = 0; i < 600; i++) { gtime += 1 / 60; draw(); }
+        document.createElement = mk;
+        return { bakes, levels: LOGO_GLOW_LEVELS, keys: [..._glowStamps.keys()].filter(k => k.startsWith("logoU")).length };
+    })()`);
+    check(`the title's U glow comes from ${u.keys} baked stamps over 10 s of pulse (${u.bakes} bakes)`,
+        u.keys >= 2 && u.keys <= u.levels && u.bakes === u.keys);
 }
 
 if (failed) { console.log(`\n${failed} check(s) failed.`); process.exit(1); }

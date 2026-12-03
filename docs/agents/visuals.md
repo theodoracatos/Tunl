@@ -159,7 +159,7 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
   gradient path fill on both devices) nor the entry shadow (mixed) - measure, don't assume.
 - **The menu blur snapshot is taken per opening, counted in frames** (`_menuBlurFrame`):
   a 250 ms rule re-captured every frame below 4 fps, ~190 ms of readback + JS blur each.
-- Measured free there: crystals, coins, the 3D ship, the HUD, `clip()`. (An earlier
+- Measured free there (Mali): crystals, coins, the HUD, `clip()`; the 3D ship was cheap on the Mali, not on the PowerVR. (An earlier
   "full-screen gradients are free" read was a bisect that never matched the call site.)
 - **A static `shadowBlur` draw is a baked draw** (`_bakedDraw`: rendered once offscreen in
   device px with the same transform and sub-pixel phase, then copied 1:1): menu panels,
@@ -170,7 +170,19 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
 - **A moving shape with a fixed outline gets a glow stamp** (`_glowStamp`): its shadow is
   rendered once without the shape (drawn off-canvas, shadow offset back) and stamped at the
   nearest device pixel; the crisp outline stays live. The boulder rim: ~11 ms a frame on the
-  Mali, sector 8 frozen 79 -> 33 ms per 3 draws.
+  Mali, sector 8 frozen 79 -> 33 ms per 3 draws. It is baked at full strength and drawn at
+  `globalAlpha * blitAlpha` (a shadow scales linearly), so a fade never re-bakes it.
+- **A pulsing blur is a crossfade of stamps**: the title's U glow (`logoPulse`) is baked at
+  `LOGO_GLOW_LEVELS` steps and the two nearest are crossfaded; the strokes stay live. Its
+  pulsing `shadowBlur` was ~28 ms a frame on the Mali (title 50 -> 20 ms per draw), pixels
+  within 25/255 on the U's edge.
+- **The 3D ship fills each face once, grown by half a hairline** (`_traceGrown`), instead of
+  fill + same-colour stroke to hide the seams: ~170 faces, so the strokes doubled the draw
+  calls (~2 ms a frame on the Lenovo, edges within anti-aliasing).
+- **The Lenovo is bound by the GPU thread replaying draw ops** (deserialize + flush ~25 ms a
+  frame), not by one hot call: live frame times swing 28-43 ms with the scene, so a gain
+  under ~3 ms a frame does not show in live fps there. Judge such a change by the frozen A/B
+  with 8 draws per frame (16.7 ms rAF steps hide anything smaller at 3).
 - **Low-memory Android phones raster at `LOWMEM_RASTER_MAX`** (`constants.js`, Android app,
   `navigator.deviceMemory <= 2`; user's call for 20.0): fill rate is their limit.
 - **The apps draw the city skyline flat** (`approach.js`, `CITY_FLAT` per frame, web keeps

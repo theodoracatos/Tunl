@@ -2698,3 +2698,11 @@ city skyline flat (one colour per layer, one rim alpha; title 175 -> 129 / 314 -
 draws). Rejected after measuring: the city silhouettes as clip + soft-layer blit and the entry
 shadow as a soft layer (slower or mixed on the two GPUs), a cached mouth-light canvas, a path
 fill for the stone.
+Root cause found later the same night: the stone `CanvasPattern` fill made the WebView read
+the pattern back every fill and demote the canvas to software raster; the pre-tiled sheet
+fixed it (Redmi flight 24 -> 45-57 fps). Then, still look-identical: static `shadowBlur` draws
+baked (`_bakedDraw`), the boulder rim as a glow stamp, crystal sprite canvases pooled, the 3D
+ship's per-face strokes replaced by grown fills (`_traceGrown`), the title U's pulsing blur as
+a crossfade of `LOGO_GLOW_LEVELS` baked stamps (Redmi title 50 -> 20 ms per draw). Rejected: an
+underlay fill under the ship's faces instead of the strokes (grey seams showed on the
+fuselage), a pose-keyed ship sprite (the roll is a spring that moves every frame).

@@ -1589,6 +1589,28 @@ function drawFlightShip(x, y, r, color, sr, sg, sb, blur, fx, lv) {
 }
 
 const _ship3dVis = [];
+// Traces polygon P (screen space) grown outward by hw on every edge - the outline a fill plus
+// a same-colour stroke of width 2*hw covers, in one fill. drawShip3D used to stroke each of
+// its ~170 visible faces to hide the anti-alias seams between them; that doubled the draw
+// calls and cost ~2 ms a frame on a PowerVR tablet (2026-12-03). The corner offset is a
+// miter clamped at 2*hw, so a needle-sharp face cannot spike.
+function _traceGrown(P, hw) {
+    const n = P.length;
+    let a2 = 0;
+    for (let i = 0; i < n; i++) { const A = P[i], B = P[(i + 1) % n]; a2 += A[0] * B[1] - B[0] * A[1]; }
+    const s = a2 >= 0 ? 1 : -1;
+    for (let i = 0; i < n; i++) {
+        const A = P[(i + n - 1) % n], B = P[i], C = P[(i + 1) % n];
+        const ax = B[0] - A[0], ay = B[1] - A[1], bx = C[0] - B[0], by = C[1] - B[1];
+        const la = Math.hypot(ax, ay) || 1, lb = Math.hypot(bx, by) || 1;
+        const n1x = s * ay / la, n1y = -s * ax / la, n2x = s * by / lb, n2y = -s * bx / lb;
+        let mx = n1x + n2x, my = n1y + n2y;
+        const lm = Math.hypot(mx, my) || 1; mx /= lm; my /= lm;
+        const d = hw / Math.max(mx * n1x + my * n1y, 0.5);
+        if (i) ctx.lineTo(B[0] + mx * d, B[1] + my * d); else ctx.moveTo(B[0] + mx * d, B[1] + my * d);
+    }
+    ctx.closePath();
+}
 // Projects the visible faces of the 3D hull at the current roll, sweep and pitch into
 // _ship3dVis, back to front: P in screen space, d the light term, depth for the sort.
 // drawShip3D shades them; the frenzy contour (_frenzyContour) strokes their outline.
@@ -1642,8 +1664,9 @@ function drawShip3D(x, y, r, color, sr, sg, sb, blur, fx, lv) {
     // swings them forward past spread. Normals turn with them (top/bottom stay +-z).
     const vis = _ship3dProject(x, y, r);
     const trace = P => { ctx.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) ctx.lineTo(P[i][0], P[i][1]); ctx.closePath(); };
-    ctx.lineJoin = 'round';
+    ctx.lineJoin = 'round';   // no stroke here any more, but later strokes inherit this state
     ctx.lineWidth = Math.max(r * 0.012, 0.6);
+    const hw = ctx.lineWidth * 0.5;   // grown by half a hairline: hides the anti-alias seams between faces
     for (const v of vis) {
         const k0 = Math.max(-0.88, Math.min(0.62, (v.d - 0.50) * 1.35)), kind = v.kind;
         const k = k0 >= 0 ? k0 * kUp : k0 * kDn;
@@ -1653,9 +1676,8 @@ function drawShip3D(x, y, r, color, sr, sg, sb, blur, fx, lv) {
         else if (kind === 'hot') col = lerpClr([sr, sg, sb], [255,250,225], 0.55);
         else { const kk = Math.max(-0.92, Math.min(0.92, kind === 'pod' ? k - 0.06 : k)); col = kk >= 0 ? lerpClr(base, light, kk) : lerpClr(base, _SHIP_DARK, -kk); }
         v.col = rgb(col);
-        ctx.beginPath(); trace(v.P);
+        ctx.beginPath(); _traceGrown(v.P, hw);
         ctx.fillStyle = v.col; ctx.fill();
-        ctx.strokeStyle = v.col; ctx.stroke();   // same colour: hides the anti-alias seams between faces
     }
 
     // Paint layer (paint.js). Patterns and sheens are authored in planform coordinates (a band
@@ -1704,9 +1726,8 @@ function drawShip3D(x, y, r, color, sr, sg, sb, blur, fx, lv) {
         // The canopy sits on top of the paint, as it does on the flat hull.
         for (const v of vis) {
             if (v.kind !== 'glass') continue;
-            ctx.beginPath(); trace(v.P);
+            ctx.beginPath(); _traceGrown(v.P, hw);
             ctx.fillStyle = v.col; ctx.fill();
-            ctx.strokeStyle = v.col; ctx.stroke();
         }
     }
 
@@ -1965,14 +1986,19 @@ function _bakedDraw(key, x0, y0, x1, y1, padDev, fn, blitAlpha = 1) {
 // stamped at the nearest device pixel every frame; the crisp outline stays live on top.
 // A 12 px blur moved by half a device pixel does not show. fn(g) draws the shape, with its
 // shadow settings, relative to (ox, oy); bx0..by1 bound it, padDev the blur in device px.
+// The stamp is baked at full strength and drawn at globalAlpha * blitAlpha (a shadow scales
+// linearly with alpha), so a fade or a crossfade never re-bakes it.
 // The boulder rim's blur was ~11 ms a frame on a Mali (Redmi A5, native app, 2026-12-03).
 const _glowStamps = new Map();
-function _glowStamp(key, ox, oy, bx0, by0, bx1, by1, padDev, fn) {
+// The title's U: its glow is baked at logoPulse = LOGO_GLOW_MIN + k * LOGO_GLOW_STEP,
+// k < LOGO_GLOW_LEVELS (the pulse's whole range, drawTitleScreen), crossfaded in between.
+const LOGO_GLOW_MIN = 10, LOGO_GLOW_STEP = 4, LOGO_GLOW_LEVELS = 8;
+function _glowStamp(key, ox, oy, bx0, by0, bx1, by1, padDev, fn, blitAlpha = 1) {
     const m = ctx.getTransform();
     if (m.b !== 0 || m.c !== 0 || m.a <= 0 || m.d <= 0) {   // a rotated frame: draw it live
         ctx.save(); ctx.translate(ox, oy); fn(ctx); ctx.restore(); return;
     }
-    const k = `${key}|${m.a},${m.d}|${ctx.globalAlpha}`;
+    const k = `${key}|${m.a},${m.d}`;
     let e = _glowStamps.get(k);
     if (!e) {
         if (_glowStamps.size >= 32) _glowStamps.clear();
@@ -1982,7 +2008,6 @@ function _glowStamp(key, ox, oy, bx0, by0, bx1, by1, padDev, fn) {
         const g = c.getContext('2d');
         const off = w + 1000;   // device px: the shape lands off the canvas, its shadow on it
         g.setTransform(m.a, 0, 0, m.d, padDev - m.a * bx0 - off, padDev - m.d * by0);
-        g.globalAlpha = ctx.globalAlpha;
         fn(g);
         g.shadowOffsetX = 0;
         e = { cv: c, dx: -m.a * bx0 + padDev, dy: -m.d * by0 + padDev, off };
@@ -1990,7 +2015,7 @@ function _glowStamp(key, ox, oy, bx0, by0, bx1, by1, padDev, fn) {
     }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha *= blitAlpha;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(e.cv, Math.round(m.a * ox + m.e - e.dx), Math.round(m.d * oy + m.f - e.dy));
     ctx.restore();
@@ -4807,18 +4832,49 @@ function drawTitleScreen() {
     // Rim as a glow-then-crisp pair, like drawGlyph(). A stroke has no interior mass for
     // a big blur to leave alone, so the crisp pass (near-zero blur, drawn last) is what
     // actually reads as the letter's edge.
+    // Both blurs pulse with logoPulse, and a blur that changes every frame was ~28 ms a
+    // frame on a Mali (Redmi A5, native app, 2026-12-03). So the two shadows come from glow
+    // stamps (_glowStamp) baked at LOGO_GLOW_STEP steps of the pulse and crossfaded between
+    // the two nearest; the strokes stay live and crisp on top. Live as before while the
+    // title fades in (a < 1, every frame a new key) or in a rotated frame.
     ctx.save();
     ctx.lineCap    = 'butt';
     ctx.lineJoin   = 'miter';
-    buildUPath();
-    ctx.shadowColor = rgb(dayAcc, a * 0.70);
-    ctx.shadowBlur  = logoPulse * 1.6;
-    ctx.strokeStyle = rgb(accU, a * 0.40);
-    ctx.lineWidth   = uStroke;
-    ctx.stroke();
-    ctx.shadowBlur  = logoPulse * 0.25;
-    ctx.strokeStyle = rgb(accU, a * 0.97);
-    ctx.stroke();
+    ctx.lineWidth  = uStroke;
+    const uShadow = rgb(dayAcc, a * 0.70), uGlowInk = rgb(accU, a * 0.40), uInk = rgb(accU, a * 0.97);
+    const mU3 = ctx.getTransform();
+    if (a >= 1 && mU3.b === 0 && mU3.c === 0) {
+        const lf = Math.max(0, logoPulse - LOGO_GLOW_MIN) / LOGO_GLOW_STEP;
+        const i0 = Math.min(Math.floor(lf), LOGO_GLOW_LEVELS - 2), t = Math.min(1, lf - i0);
+        const uw = xr - xl, uh = yBot - yTop;
+        for (const [lv, wgt] of [[i0, 1 - t], [i0 + 1, t]]) {
+            if (wgt <= 0.002) continue;
+            const L = LOGO_GLOW_MIN + LOGO_GLOW_STEP * lv;
+            _glowStamp(`logoU|${lv}|${uStroke}|${uw}|${uh}|${cham}|${uShadow}|${uGlowInk}|${uInk}`, xl, yTop,
+                       -uStroke, -uStroke, uw + uStroke, uh + uStroke, Math.ceil(L * 1.6 * 1.6) + 4, (g) => {
+                g.lineCap = 'butt'; g.lineJoin = 'miter'; g.lineWidth = uStroke;
+                g.beginPath();
+                g.moveTo(0, 0); g.lineTo(0, uh - cham); g.lineTo(cham, uh);
+                g.lineTo(uw - cham, uh); g.lineTo(uw, uh - cham); g.lineTo(uw, 0);
+                g.shadowColor = uShadow; g.shadowOffsetX = g.canvas.width + 1000;
+                g.shadowBlur = L * 1.6;  g.strokeStyle = uGlowInk; g.stroke();
+                g.shadowBlur = L * 0.25; g.strokeStyle = uInk;     g.stroke();
+                g.shadowBlur = 0; g.shadowOffsetX = 0;
+            }, wgt);
+        }
+        buildUPath();
+        ctx.strokeStyle = uGlowInk; ctx.stroke();
+        ctx.strokeStyle = uInk;     ctx.stroke();
+    } else {
+        buildUPath();
+        ctx.shadowColor = uShadow;
+        ctx.shadowBlur  = logoPulse * 1.6;
+        ctx.strokeStyle = uGlowInk;
+        ctx.stroke();
+        ctx.shadowBlur  = logoPulse * 0.25;
+        ctx.strokeStyle = uInk;
+        ctx.stroke();
+    }
     ctx.restore();
     lx += advU + track;
 
