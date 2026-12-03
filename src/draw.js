@@ -1136,15 +1136,15 @@ function _auroraTrio(sr, sg, sb) {
     return t;
 }
 
-function _shipPoly(x, y, r, pts, sy) {
-    ctx.moveTo(x + pts[0][0]*r, y + pts[0][1]*r*sy);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(x + pts[i][0]*r, y + pts[i][1]*r*sy);
-    ctx.closePath();
+function _shipPoly(x, y, r, pts, sy, g = ctx) {
+    g.moveTo(x + pts[0][0]*r, y + pts[0][1]*r*sy);
+    for (let i = 1; i < pts.length; i++) g.lineTo(x + pts[i][0]*r, y + pts[i][1]*r*sy);
+    g.closePath();
 }
 
-function shipPath(x, y, r) {
-    ctx.beginPath();
-    _shipPoly(x, y, r, SHIP_OUTLINE, 1);
+function shipPath(x, y, r, g = ctx) {
+    g.beginPath();
+    _shipPoly(x, y, r, SHIP_OUTLINE, 1, g);
 }
 
 // `fx` (default true) enables the emissive details (wingtip strobes, spine lights).
@@ -1158,12 +1158,19 @@ function drawShip(x, y, r, color, sr, sg, sb, blur, fx, lv) {
     const edgeA = lv && lv.m === 1 ? 0.45 : lv && lv.m === 5 ? 1.3 : 1;
     const lw = Math.max(r * 0.016, 0.45);
 
-    // Base fill with glow (the one shadowBlur this function spends)
-    shipPath(x, y, r);
-    ctx.fillStyle   = T.base;
-    ctx.shadowColor = `rgba(${sr},${sg},${sb},0.9)`;
-    ctx.shadowBlur  = blur;
-    ctx.fill();
+    // Base fill with glow (the one shadowBlur this function spends), as a baked draw
+    // (_bakedDraw): the hero ship's glow was ~22 ms a frame on a Mali.
+    // Only the hangar, shop, title and paint screens call drawShip (flight draws drawShip3D),
+    // where the ship stands still; without a glow there is nothing to bake.
+    const baseFill = (g) => {
+        shipPath(x, y, r, g);
+        g.fillStyle   = T.base;
+        g.shadowColor = `rgba(${sr},${sg},${sb},0.9)`;
+        g.shadowBlur  = blur;
+        g.fill();
+    };
+    if (blur > 0) _bakedDraw(`ship|${x},${y},${r},${T.base},${sr},${sg},${sb},${blur}`, x - r * 1.6, y - r * 1.6, x + r * 1.6, y + r * 1.6, blur * 2, baseFill);
+    else baseFill(ctx);
     ctx.shadowBlur  = 0;
 
     // Facets: top half lit, bottom half in shadow
@@ -1892,6 +1899,45 @@ function _softLayer(slot, key, x, y, w, h, ds, alpha, paint) {
     ctx.globalAlpha *= Math.min(1, alpha);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(e.cv, x, y, w, h);
+    ctx.restore();
+}
+
+// Baked draws: one canvas operation with a shadowBlur (a glow, a drop shadow), drawn once
+// into an offscreen canvas in device pixels - same transform, same sub-pixel phase, same
+// alpha, so it composites to the same pixels - and from then on copied 1:1. On a Mali GPU
+// (Redmi A5, native app, 2026-12-03) each blurred panel, button, ring and hero-ship fill
+// on the title cost ~17-22 ms a frame; the copy costs nothing. key must name every input
+// of fn except the transform and globalAlpha (added here); x0..x1, y0..y1 bound what fn
+// draws in user units, padDev the blur and offset in device px (canvas shadows ignore
+// the transform). blitAlpha scales the finished picture (a pulse that would otherwise
+// rebake every frame); 1 = exact. Anything but a plain scale + translate, or a
+// non-default composite, draws live.
+const _bakedOps = new Map();
+function _bakedDraw(key, x0, y0, x1, y1, padDev, fn, blitAlpha = 1) {
+    const m = ctx.getTransform();
+    if (m.b !== 0 || m.c !== 0 || m.a <= 0 || m.d <= 0 || ctx.globalCompositeOperation !== 'source-over') {
+        ctx.save(); ctx.globalAlpha *= blitAlpha; fn(ctx); ctx.restore(); return;
+    }
+    const dx0 = Math.floor(m.a * x0 + m.e - padDev), dy0 = Math.floor(m.d * y0 + m.f - padDev);
+    const dx1 = Math.ceil(m.a * x1 + m.e + padDev),  dy1 = Math.ceil(m.d * y1 + m.f + padDev);
+    const k = `${key}|${m.a},${m.d},${m.e},${m.f}|${ctx.globalAlpha}|${dx0},${dy0},${dx1},${dy1}`;
+    let e = _bakedOps.get(k);
+    if (!e) {
+        if (_bakedOps.size >= 48) _bakedOps.clear();
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, dx1 - dx0); c.height = Math.max(1, dy1 - dy0);
+        const g = c.getContext('2d');
+        g.setTransform(m.a, 0, 0, m.d, m.e - dx0, m.f - dy0);
+        g.globalAlpha = ctx.globalAlpha;
+        fn(g);
+        e = { cv: c, x: dx0, y: dy0 };
+        _bakedOps.set(k, e);
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = Math.min(1, blitAlpha);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(e.cv, e.x, e.y);
     ctx.restore();
 }
 
@@ -4434,16 +4480,17 @@ function drawMenuBackdrop(alpha) {
 function drawMenuPanel(x, y, w, h, r) {
     const acc = lerpClr(getTheme().wallBase, [255, 255, 255], 0.30);
 
-    ctx.save();
-    ctx.shadowColor   = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur    = 24;
-    ctx.shadowOffsetY = 8;
-    const fill = ctx.createLinearGradient(0, y, 0, y + h);
-    fill.addColorStop(0, 'rgba(26,32,64,0.62)');
-    fill.addColorStop(1, 'rgba(10,12,30,0.74)');
-    ctx.fillStyle = fill;
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
-    ctx.restore();
+    // Drop shadow + body: a baked draw (_bakedDraw), the blur was ~20 ms a frame on a Mali.
+    _bakedDraw(`panel|${x},${y},${w},${h},${r}`, x, y, x + w, y + h, 24 * 2 + 8, (g) => {
+        g.shadowColor   = 'rgba(0,0,0,0.45)';
+        g.shadowBlur    = 24;
+        g.shadowOffsetY = 8;
+        const fill = g.createLinearGradient(0, y, 0, y + h);
+        fill.addColorStop(0, 'rgba(26,32,64,0.62)');
+        fill.addColorStop(1, 'rgba(10,12,30,0.74)');
+        g.fillStyle = fill;
+        g.beginPath(); g.roundRect(x, y, w, h, r); g.fill();
+    });
 
     // A faint lift of the day colour at the top, so the glass picks up the day's light.
     ctx.save();
@@ -5038,13 +5085,19 @@ function drawTitleScreen() {
     // (The day-coloured "hangar floor" glow under the hero ship was removed 2026-09-19 on
     // request - it read as a fog shadow over the approach's city.)
 
-    ctx.beginPath();
-    ctx.arc(shipStageX, shipStageY, heroR * 1.7, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(${hr},${hg},${hb},${a * 0.30 * ringPulse})`;
-    ctx.lineWidth   = 2;
-    ctx.shadowColor = `rgba(${hr},${hg},${hb},${a * 0.35})`;
-    ctx.shadowBlur  = 14;
-    ctx.stroke();
+    // A baked draw (_bakedDraw) at full pulse, the pulse riding the blit's alpha (the ring
+    // and its glow both scale with the stroke alpha); the blur was ~17 ms a frame on a Mali.
+    const ringR = heroR * 1.7;
+    _bakedDraw(`ring|${shipStageX},${shipStageY},${ringR},${hr},${hg},${hb},${a}`,
+        shipStageX - ringR - 1, shipStageY - ringR - 1, shipStageX + ringR + 1, shipStageY + ringR + 1, 14 * 2, (g) => {
+        g.beginPath();
+        g.arc(shipStageX, shipStageY, ringR, 0, Math.PI * 2);
+        g.strokeStyle = `rgba(${hr},${hg},${hb},${a * 0.30})`;
+        g.lineWidth   = 2;
+        g.shadowColor = `rgba(${hr},${hg},${hb},${a * 0.35})`;
+        g.shadowBlur  = 14;
+        g.stroke();
+    }, ringPulse);
     ctx.shadowBlur  = 0;
 
     drawShip(shipStageX, shipStageY, heroR, SKINS[activeSkin].color, hr, hg, hb, 22, true, paintOf(activeSkin));
@@ -5749,12 +5802,22 @@ function drawTitleScreen() {
         const bg  = active
             ? (blue ? `rgba(14,26,62,${bgA})` : `rgba(12,44,24,${bgA})`)
             : `rgba(10,12,26,${bgA})`;
-        ctx.shadowColor = active
+        const glowClr = active
             ? (blue ? `rgba(80,130,255,${a * 0.45})` : `rgba(60,200,100,${a * 0.45})`)
             : 'transparent';
-        ctx.shadowBlur = active ? 8 : 0;
-        ctx.fillStyle = bg;
-        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 5); ctx.fill();
+        if (active) {
+            // A baked draw (_bakedDraw): the glow was ~17 ms a frame on a Mali.
+            _bakedDraw(`btn|${bx},${by},${bw},${bh},${bg},${glowClr}`, bx, by, bx + bw, by + bh, 8 * 2, (g) => {
+                g.shadowColor = glowClr; g.shadowBlur = 8;
+                g.fillStyle = bg;
+                g.beginPath(); g.roundRect(bx, by, bw, bh, 5); g.fill();
+            });
+        } else {
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = bg;
+            ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 5); ctx.fill();
+        }
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 5);
         ctx.strokeStyle = active
             ? (blue ? `rgba(90,140,255,${a * 0.65})` : `rgba(70,215,110,${a * 0.65})`)
             : `rgba(50,55,90,${a * 0.40})`;

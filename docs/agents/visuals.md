@@ -161,6 +161,12 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
   a 250 ms rule re-captured every frame below 4 fps, ~190 ms of readback + JS blur each.
 - Measured free there: crystals, coins, the 3D ship, the HUD, `clip()`. (An earlier
   "full-screen gradients are free" read was a bisect that never matched the call site.)
+- **A static `shadowBlur` draw is a baked draw** (`_bakedDraw`: rendered once offscreen in
+  device px with the same transform and sub-pixel phase, then copied 1:1): menu panels,
+  active buttons, the hero ring, `drawShip`'s glow. Each cost ~17-22 ms a frame on the Mali
+  with the canvas on the GPU; title 7.7 -> 17.8 fps there, pixels within 5/255. Its key must
+  name every input; something that moves every frame must not go through it (it would
+  rebake each frame) - the flight ship is `drawShip3D`, not `drawShip`.
 - **Low-memory Android phones raster at `LOWMEM_RASTER_MAX`** (`constants.js`, Android app,
   `navigator.deviceMemory <= 2`; user's call for 20.0): fill rate is their limit.
 - **The apps draw the city skyline flat** (`approach.js`, `CITY_FLAT` per frame, web keeps
