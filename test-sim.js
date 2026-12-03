@@ -2625,8 +2625,9 @@ const FAKE_AC = `(() => {
         fo.embers >= 10 && fo.fire.b10 === fo.noEmbers.b10 && fo.fire.b20 === fo.calm.b20
         && fo.keys >= 2 && fo.keys <= fo.levels && fo.bakes === fo.keys);
 
-    // The magnet ring, the hit-invulnerability ring and the best-run marker stamp their glow
-    // (_ringGlowStamp): none adds a live shadowBlur to a frame. Live, each blurred stroke
+    // The magnet ring, the hit-invulnerability ring, the best-run marker and the death markers
+    // stamp their glow (_ringGlowStamp): none adds a live shadowBlur to a frame. Six death
+    // markers on screen were ~97 ms a frame on a Redmi A5. Live, each blurred stroke
     // was 13-22 ms a frame on a Redmi A5 for as long as the state lasted.
     const rg = boot()(`(() => {
         die = () => false; startPlay();
@@ -2639,11 +2640,12 @@ const FAKE_AC = `(() => {
         magnetTime = magnetTimeMax = 4; draw(); const magnet = run(); magnetTime = 0;
         invulnT = 0.95; draw(); const invuln = run(); invulnT = 0;
         const bm = bestMarker; bestMarker = { wx: scrollX + W * 0.5, side: 'mid' }; draw(); const marker = run(); bestMarker = bm;
+        const dm = deathMarkers; deathMarkers = [0.3, 0.5, 0.7].map(f => ({ wx: scrollX + W * f, side: 'mid' })); draw(); const deaths = run(); deathMarkers = dm;
         delete ctx.shadowBlur;
-        return { calm, magnet, invuln, marker, stamps: [..._glowStamps.keys()].filter(k => /^(magnet|invuln|bestMarker)/.test(k)).length };
+        return { calm, magnet, invuln, marker, deaths, stamps: [..._glowStamps.keys()].filter(k => /^(magnet|invuln|bestMarker|deathMarker)/.test(k)).length };
     })()`);
-    check(`the magnet, invulnerability and best-marker rings add no live blur (${JSON.stringify(rg)})`,
-        rg.magnet === rg.calm && rg.invuln === rg.calm && rg.marker === rg.calm && rg.stamps >= 3);
+    check(`the magnet, invulnerability, best-run and death-marker rings add no live blur (${JSON.stringify(rg)})`,
+        rg.magnet === rg.calm && rg.invuln === rg.calm && rg.marker === rg.calm && rg.deaths === rg.calm && rg.stamps >= 4);
 
     // draw() starts by clearing the whole canvas, untransformed: Chromium then drops its copy
     // of the last frame (~13% of a frame on a PowerVR tablet). Anything drawn before it, or a

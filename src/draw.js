@@ -2514,14 +2514,14 @@ function drawWorld() {
         const my = m.side === 'mid' ? (mb.top + mb.bot) / 2
                  : m.side === 'top' ? mb.top : mb.bot;
         const mr = PR * 1.55;
+        // Glow stamped (_ringGlowStamp), ring live: a beginner's markers bunch up in the
+        // first sectors, each a blurred stroke (Redmi A5, native app, 2026-12-03).
+        _ringGlowStamp('deathMarker', sx, my, mr, 1.8, 'rgba(255,55,55,0.48)', 'rgba(255,30,30,0.55)', 6, 1);
         ctx.beginPath();
         ctx.arc(sx, my, mr, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(255,55,55,0.48)';
         ctx.lineWidth   = 1.8;
-        ctx.shadowColor = 'rgba(255,30,30,0.55)';
-        ctx.shadowBlur  = 6;
         ctx.stroke();
-        ctx.shadowBlur  = 0;
         ctx.beginPath();
         ctx.arc(sx, my, 1.8, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255,80,80,0.50)';
