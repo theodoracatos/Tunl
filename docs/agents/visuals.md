@@ -136,6 +136,15 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
 - **Repeat patterns are sampled 1:1 and unfiltered**: `_stonePattern()` pre-scales the tile
   to device pixels (smoothed once) and fills with `imageSmoothingEnabled = false`. Filtered
   sampling of the logical-px tile was the walls' main cost (deep frame 117 -> 83 ms).
+- **No `CanvasPattern` fill on the game canvas in the Android WebView.** Chromium read the
+  pattern back from the GPU on every fill (~28 ms blocked in `fillRect`), and the readbacks
+  made it demote the whole canvas to software raster on the main thread - the real reason
+  everything above (blur, gradients, pixel count) cost so much there. The stone is a
+  pre-tiled sheet (`_stoneSheet`, one `drawImage`), the pattern only above
+  `_STONE_SHEET_MAX_PX` (3x iPhones). Redmi A5 flight 24 -> 45-57 fps. Check a fresh app
+  start: in a trace the canvas's `SkCanvas::drawPath` must sit on the GPU thread, not on
+  `CrRendererMain`, and nothing may show `ReadbackImagePixels`. Never `getImageData` the
+  game canvas outside a test, and restart the app after a test that did.
 - **Big soft gradients are soft layers** (`_softLayer`): the cave-mouth light, the motif
   dark, the Zeitblase and frenzy washes are baked into a canvas at 1/2 or 1/4 of the device
   raster and stretched with `imageSmoothingEnabled = false`; the live strength rides

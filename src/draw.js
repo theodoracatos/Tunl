@@ -178,17 +178,37 @@ const _stonePatternCanvas = _buildStonePattern();
 // sync with scrollX. Caller is responsible for clipping to the wall shape
 // first (ctx.save()/clip()) and restoring afterward.
 //
-// The pattern is the tile already scaled to device pixels (smoothed once, here) and
-// sampled 1:1 without filtering. Sampling the 72px tile with filtering at the raster
+// The texture is the tile already scaled to device pixels (smoothed once, here) and
+// drawn 1:1 without filtering. Sampling the 72px tile with filtering at the raster
 // scale every frame was the walls' main cost on a Redmi A5 (Mali, native app,
 // 2026-12-02): a frozen deep scene went from 133 to 83 ms, with the texture matching
-// the old one to 5/255 at most. Without CanvasPattern.setTransform it falls back to that.
-let _stonePat = null, _stonePatRs = 0, _stonePatSharp = false;
+// the old one to 5/255 at most.
+//
+// A SHEET, not a CanvasPattern, wherever it fits (_STONE_SHEET_MAX_PX): on a GPU canvas
+// the Android WebView (Chromium) read the pattern back from the GPU on every fill, ~28 ms
+// a call blocked in fillRect on a Lenovo Tab M10, and those readbacks then made Chromium
+// demote the whole game canvas to software raster on the main thread (native app traces,
+// 2026-12-03). The sheet is the tile grid pre-drawn over the screen plus one tile of
+// margin; each frame it is one drawImage shifted by the scroll, which measured free.
+// Above the cap (a 3x iPhone would need ~33 MB) the 1:1 pattern stays; WebKit held
+// 60 fps with it.
+const _STONE_SHEET_MAX_PX = 6e6;
+let _stonePat = null, _stonePatRs = 0, _stonePatSharp = false, _stoneSheet = null;
 function _stonePattern() {
     const rs = _RASTER_SCALE;
-    if (_stonePat && _stonePatRs === rs) return _stonePat;
-    _stonePatRs = rs;
+    if ((_stonePat || _stoneSheet) && _stonePatRs === rs) return _stonePat;
+    _stonePatRs = rs; _stonePat = null; _stoneSheet = null;
     const n = Math.max(1, Math.round(STONE_TILE * rs));
+    const cols = Math.ceil((W + 8) / STONE_TILE) + 2, rows = Math.ceil((H + 16) / STONE_TILE) + 2;
+    if (cols * rows * n * n <= _STONE_SHEET_MAX_PX) {
+        const c = document.createElement('canvas');
+        c.width = cols * n; c.height = rows * n;
+        const g = c.getContext('2d');
+        g.imageSmoothingEnabled = true;
+        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) g.drawImage(_stonePatternCanvas, i * n, j * n, n, n);
+        _stoneSheet = { cv: c, w: cols * STONE_TILE, h: rows * STONE_TILE };
+        return null;
+    }
     const c = document.createElement('canvas');
     c.width = c.height = n;
     const g = c.getContext('2d');
@@ -205,12 +225,19 @@ function _stonePattern() {
 }
 function _paintStonePattern(scrollX, alpha = 0.5) {
     const pat = _stonePattern();
+    const o = scrollX % STONE_TILE;
     ctx.save();
     ctx.globalAlpha = alpha;
-    if (_stonePatSharp) ctx.imageSmoothingEnabled = false;
-    ctx.translate(-(scrollX % STONE_TILE), 0);
-    ctx.fillStyle = pat;
-    ctx.fillRect(scrollX % STONE_TILE - 4, -8, W + 8, H + 16);
+    if (_stoneSheet) {
+        // The pattern's grid: a tile corner at (-o, 0); one tile of margin left and above.
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(_stoneSheet.cv, -o - STONE_TILE, -STONE_TILE, _stoneSheet.w, _stoneSheet.h);
+    } else {
+        if (_stonePatSharp) ctx.imageSmoothingEnabled = false;
+        ctx.translate(-o, 0);
+        ctx.fillStyle = pat;
+        ctx.fillRect(o - 4, -8, W + 8, H + 16);
+    }
     ctx.restore();
 }
 
