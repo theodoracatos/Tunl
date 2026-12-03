@@ -462,10 +462,20 @@ function crystalShardHue() {
 // rock lip, which stays behind when the spike lets go), the body, and - only once
 // it has struck - the body with its shafts lengthened into the rock. Rebuilt when
 // the raster scale or the tone key changes, never per frame.
-function _xtalSprites(s, X, C, mat, hw, len, landed) {
+// Canvases of replaced crystal sprites, reused by the next bake. _xtalFit refits a spike
+// about every other frame somewhere on screen (the wall moves under it), and a fresh canvas
+// per bake was 53 allocations a second on a Lenovo Tab M10 (native app, 2026-12-03).
+const _xtalCanvasPool = [];
+function _xtalRecycle(spr) {
+    for (const c of [spr.full, spr.socket, spr.body, spr.landed])
+        if (c && _xtalCanvasPool.length < 24) _xtalCanvasPool.push(c);
+}
+function _xtalSprites(s, X, C, mat, hw, len, landed, loose) {
     const key = _crystalToneKey;
     let spr = X.spr;
+    if (!spr && s._xtalSprOld) { _xtalRecycle(s._xtalSprOld); s._xtalSprOld = null; }
     if (!spr || spr.key !== key || spr.rs !== _RASTER_SCALE) {
+        if (spr) _xtalRecycle(spr);
         // Tight bounds per sprite, computed from the cluster itself. The socket
         // is wide and the body is narrow, so one shared box would have made both
         // blits about twice the pixels they need.
@@ -484,10 +494,13 @@ function _xtalSprites(s, X, C, mat, hw, len, landed) {
             return { x0: x0 - pad, y0: y0 - pad, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2 };
         };
         const make = (b, paint) => {
-            const c = document.createElement('canvas');
-            c.width  = Math.max(1, Math.ceil(b.w * rs));
-            c.height = Math.max(1, Math.ceil(b.h * rs));
+            const c = _xtalCanvasPool.pop() || document.createElement('canvas');
+            const cw = Math.max(1, Math.ceil(b.w * rs)), ch = Math.max(1, Math.ceil(b.h * rs));
             const g = c.getContext('2d');
+            // A reused canvas starts clean: cleared AND its drawing state back to defaults.
+            if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+            else if (typeof g.reset === 'function') g.reset();
+            else c.width = cw;
             g.setTransform(rs, 0, 0, rs, -b.x0 * rs, -b.y0 * rs);
             paint(g);
             return c;
@@ -508,14 +521,19 @@ function _xtalSprites(s, X, C, mat, hw, len, landed) {
             g.fill();
             for (const pr of X.cluster) if (pr.lip) _drawPrism(g, pr, C, mat, 0);
         };
+        // Socket and body apart are only needed by a spike that comes loose: baked then.
         spr = X.spr = {
             key, rs, sb, bb, fb,
-            socket: make(sb, paintSocket),
-            body:   make(bb, g => _xtalBody(g, X, C, mat, 0)),
+            socket: null,
+            body:   null,
             full:   make(fb, g => { paintSocket(g); _xtalBody(g, X, C, mat, 0); }),
             landed: null,
-            make,
+            make, paintSocket,
         };
+    }
+    if (loose && !spr.socket) {
+        spr.socket = spr.make(spr.sb, spr.paintSocket);
+        spr.body   = spr.make(spr.bb, g => _xtalBody(g, X, C, mat, 0));
     }
     // The landed variant is only ever needed by the handful of spikes that fall.
     if (landed && !spr.landed)
@@ -580,6 +598,7 @@ function _xtalFit(s, hw, len, dir, baseY, mat, wallAt) {
             const bump = Math.max(0, 1 - Math.abs(o) / (hw * 1.6));
             lip.push([o, (wallAt(o) - baseY) * dir + len * 0.030 + len * 0.075 * bump]);
         }
+        if (X && X.spr) s._xtalSprOld = X.spr;   // its canvases go back to the pool (_xtalSprites)
         X = s._xtal = { w: W, h: H, cluster, lip, span: SPAN, slope, sag, k: 0 };
     }
     X.k = slope - X.slope;
@@ -620,7 +639,7 @@ function drawCrystalSpike(s, sx, wobX, fallY, theme) {
     // doc block anticipates. The sprites are keyed on the tone key, so the deep
     // palette drift and a warp rebuild them a handful of times per run, not per
     // frame; the raster scale matches the main canvas so nothing softens.
-    const spr = _xtalSprites(s, X, C, mat, hw, len, landed);
+    const spr = _xtalSprites(s, X, C, mat, hw, len, landed, fallY > 0);
 
     if (!fallY) {
         // Attached: socket and body are one picture, so one blit.
