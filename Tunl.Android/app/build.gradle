@@ -20,8 +20,8 @@ android {
         applicationId 'com.theodoracatos.tunl'
         minSdk 24
         targetSdk 36
-        versionCode 80
-        versionName '19.11'
+        versionCode 81
+        versionName '20.0'
     }
 
     signingConfigs {

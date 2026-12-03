@@ -232,5 +232,10 @@
  "fea8929": "O vídeo diário de fragmentos agora fica só nas Missões diárias, não mais no relatório.",
  "0a9f9a0": "19.11: Hindi e árabe, enfim do jeito certo",
  "c6d60eb": "No iPhone e no Safari, o texto em hindi agora fica no lugar certo em todas as telas: linhas centralizadas, botões e o resumo da partida não escorregam mais para a direita.",
- "33152c1": "Os rótulos em hindi e árabe voltam a ser lidos como palavras inteiras, não como letras separadas."
+ "33152c1": "Os rótulos em hindi e árabe voltam a ser lidos como palavras inteiras, não como letras separadas.",
+ "fce3943": "Changelog &middot; atualizado em 3 de dezembro de 2026 &middot; a versão atual é a <span class=\"tunl-ver\"></span>",
+ "2360e6d": "20.0: Fluido até o fundo",
+ "2668dc1": "O TUNL agora roda muito mais liso em celulares e tablets antigos ou mais simples, mesmo nos setores mais profundos.",
+ "dab1c22": "Os brilhos, o rastro de fogo de uma partida em chamas, os marcadores de morte e a estrela são desenhados de um jeito mais leve e não deixam mais o jogo lento.",
+ "a2687ad": "Nos apps, o horizonte da cidade agora é desenhado em cores chapadas, e celulares e tablets Android com pouca memória desenham o jogo numa resolução um pouco menor. As duas coisas mantêm a taxa de quadros alta."
 }
