@@ -208,8 +208,10 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
   Mali), pixels within 9/255 there and 7/255 in WebKit. Use it for a new animated glow; a
   glow that only moves or fades is a stamp (`_glowStamp`, `_ringGlowStamp`). Drawing the
   shape itself in the layer changed its edges by up to 75/255 (CPU vs GPU anti-aliasing).
-- **Low-memory Android phones raster at `LOWMEM_RASTER_MAX`** (`constants.js`, Android app,
-  `navigator.deviceMemory <= 2`; user's call for 20.0): fill rate is their limit.
+- **Low-memory Android devices raster at `LOWMEM_RASTER_MAX`** (`constants.js`, Android app,
+  `navigator.deviceMemory <= LOWMEM_DEVICE_MEMORY_MAX`; user's call for 20.0, phones and the
+  Lenovo-class tablets): fill rate is their limit. Chromium rounds deviceMemory to a power
+  of two, so the 4 GB class includes ~6 GB devices.
 - **The apps draw the city skyline flat** (`approach.js`, `CITY_FLAT` per frame, web keeps
   the gradients; user's call for 20.0): a gradient fill/stroke of a big path is the cost.
 - Bisect trap: walking `new Error().stack` per canvas call costs more than most draws on

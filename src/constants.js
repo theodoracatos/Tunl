@@ -94,14 +94,18 @@ const _DPR = window.devicePixelRatio || 1;
 const _DISPLAY_SCALE = _ZOOM > 1 ? 1 / _ZOOM
     : _WEB ? Math.min(1.4, Math.max(1, Math.min(window.innerWidth / W, window.innerHeight / H)))
     : 1;
-// Low-memory Android phones (the Android app only; navigator.deviceMemory <= 2, e.g. a
-// Redmi A5: Mali-G57, ro.config.low_ram) raster at most LOWMEM_RASTER_MAX device px per
-// canvas px and let the WebView stretch the canvas to the screen: fill rate is what their
-// GPU runs out of, and one deep scene took 100 ms a frame at its native ~1.7x, 50 ms at
-// 1.25x (native app, 2026-12-02). Slightly softer, never smaller; the user's call for
-// 20.0. W/H, gameplay and every other target are untouched.
+// Low-memory Android devices (the Android app only; navigator.deviceMemory at most
+// LOWMEM_DEVICE_MEMORY_MAX GB, e.g. a Redmi A5: Mali-G57, ro.config.low_ram, reports 2; a
+// Lenovo Tab M10 FHD Plus: PowerVR GE8320, 4) raster at most LOWMEM_RASTER_MAX device px
+// per canvas px and let the WebView stretch the canvas to the screen: fill rate is what
+// their GPU runs out of. Native app: one deep Redmi scene took 100 ms a frame at its
+// native ~1.7x, 50 ms at 1.25x (2026-12-02); the Lenovo's flight went ~24 -> 38-44 fps
+// from 1.5x (2026-12-03). Slightly softer, never smaller; the user's call for 20.0 (both
+// classes). Chromium rounds deviceMemory to a power of two, so 4 also covers ~6 GB.
+// W/H, gameplay and every other target are untouched.
 const LOWMEM_RASTER_MAX = 1.25;
-const _LOWMEM_ANDROID = _ANDROID_APP && (navigator.deviceMemory || 8) <= 2;
+const LOWMEM_DEVICE_MEMORY_MAX = 4;
+const _LOWMEM_ANDROID = _ANDROID_APP && (navigator.deviceMemory || 8) <= LOWMEM_DEVICE_MEMORY_MAX;
 const _RASTER_SCALE = _LOWMEM_ANDROID ? Math.min(LOWMEM_RASTER_MAX, _DISPLAY_SCALE * _DPR)
                                       : _DISPLAY_SCALE * _DPR;
 cv.width = W * _RASTER_SCALE;

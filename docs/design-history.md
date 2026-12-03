@@ -2719,3 +2719,11 @@ the ON FIRE and record pops) no stamp fits; drawing the blur into a small offscr
 measured as free on both GPUs (`_liveGlow`). The first version drew the shapes in the layer
 too and their edges came out up to 75/255 off (CPU anti-aliasing); the layer now holds the
 shadow only.
+
+20.0 (user's call, 2026-12-03): the low-memory raster rule widened from `deviceMemory <= 2` to
+`LOWMEM_DEVICE_MEMORY_MAX` (4), so Lenovo-class tablets (Tab M10 FHD Plus, PowerVR GE8320,
+deviceMemory 4, DPR 1.5) raster at `LOWMEM_RASTER_MAX` too. Native app, Lenovo full flight:
+title 23 -> 29 fps, approach 38 -> 46, S0-S2 28 -> 45-51, S3-S9 24-27 -> 34-46. After every
+look-identical fix the Lenovo stayed per-frame bound (fixed compositing over its 1434x780
+raster), so pixel count was the remaining lever. Chromium rounds deviceMemory to a power of
+two, so ~6 GB devices fall in the class as well.
