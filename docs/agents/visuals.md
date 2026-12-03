@@ -179,6 +179,12 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
 - **The 3D ship fills each face once, grown by half a hairline** (`_traceGrown`), instead of
   fill + same-colour stroke to hide the seams: ~170 faces, so the strokes doubled the draw
   calls (~2 ms a frame on the Lenovo, edges within anti-aliasing).
+- **`draw()` opens with a clearRect of the whole canvas**, untransformed: every frame paints
+  every pixel, and the clear lets Chromium drop its copy of the presented frame (Lenovo
+  title 21 -> 27.5, flight ~24 -> ~28 fps; pixels identical). An opaque full `fillRect`
+  did not do it. Keep it first.
+- **The stone blit takes the clip's bounding box** (`_paintStonePattern`'s `box`): same
+  pixels; it measured no faster (the clip rejects cheaply) but is not more work.
 - **The Lenovo is bound by the GPU thread replaying draw ops** (deserialize + flush ~25 ms a
   frame), not by one hot call: live frame times swing 28-43 ms with the scene, so a gain
   under ~3 ms a frame does not show in live fps there. Judge such a change by the frozen A/B

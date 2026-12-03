@@ -2593,6 +2593,20 @@ const FAKE_AC = `(() => {
     })()`);
     check(`the title's U glow comes from ${u.keys} baked stamps over 10 s of pulse (${u.bakes} bakes)`,
         u.keys >= 2 && u.keys <= u.levels && u.bakes === u.keys);
+
+    // draw() starts by clearing the whole canvas, untransformed: Chromium then drops its copy
+    // of the last frame (~13% of a frame on a PowerVR tablet). Anything drawn before it, or a
+    // clear under the game's scale, loses that.
+    const c = g(`(() => {
+        const ops = []; const C = ctx.clearRect, F = ctx.fillRect;
+        ctx.clearRect = function (x, y, w, h) { const m = ctx.getTransform(); ops.push(['clear', x, y, w, h, m.a, m.e]); };
+        ctx.fillRect = function () { ops.push(['fill']); };
+        draw();
+        ctx.clearRect = C; ctx.fillRect = F;
+        return { first: ops[0], cw: cv.width, ch: cv.height };
+    })()`);
+    check(`draw() opens with a clearRect of the whole canvas (${JSON.stringify(c.first)})`,
+        c.first && c.first[0] === 'clear' && c.first[1] === 0 && c.first[2] === 0 && c.first[3] === c.cw && c.first[4] === c.ch && c.first[5] === 1 && c.first[6] === 0);
 }
 
 if (failed) { console.log(`\n${failed} check(s) failed.`); process.exit(1); }

@@ -223,7 +223,11 @@ function _stonePattern() {
     _stonePatSharp = false;
     return (_stonePat = ctx.createPattern(_stonePatternCanvas, 'repeat'));
 }
-function _paintStonePattern(scrollX, alpha = 0.5) {
+// box = [x0, y0, x1, y1] (optional): the caller's clip lies inside it, so only that part of
+// the sheet is drawn - same mapping, same pixels, a fraction of the fill. The two wall
+// passes drew a full screen each under their clip (~2 screens of fill a frame); fill rate
+// is what a PowerVR GE8320 tablet runs out of (2026-12-03).
+function _paintStonePattern(scrollX, alpha = 0.5, box = null) {
     const pat = _stonePattern();
     const o = scrollX % STONE_TILE;
     ctx.save();
@@ -231,7 +235,16 @@ function _paintStonePattern(scrollX, alpha = 0.5) {
     if (_stoneSheet) {
         // The pattern's grid: a tile corner at (-o, 0); one tile of margin left and above.
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(_stoneSheet.cv, -o - STONE_TILE, -STONE_TILE, _stoneSheet.w, _stoneSheet.h);
+        const S = _stoneSheet, ox = -o - STONE_TILE, oy = -STONE_TILE;
+        if (box) {
+            const kx = S.cv.width / S.w, ky = S.cv.height / S.h;   // sheet px per logical px
+            const sx0 = Math.max(0, Math.floor((box[0] - ox) * kx) - 2), sx1 = Math.min(S.cv.width, Math.ceil((box[2] - ox) * kx) + 2);
+            const sy0 = Math.max(0, Math.floor((box[1] - oy) * ky) - 2), sy1 = Math.min(S.cv.height, Math.ceil((box[3] - oy) * ky) + 2);
+            if (sx1 > sx0 && sy1 > sy0)
+                ctx.drawImage(S.cv, sx0, sy0, sx1 - sx0, sy1 - sy0, ox + sx0 / kx, oy + sy0 / ky, (sx1 - sx0) / kx, (sy1 - sy0) / ky);
+        } else {
+            ctx.drawImage(S.cv, ox, oy, S.w, S.h);
+        }
     } else {
         if (_stonePatSharp) ctx.imageSmoothingEnabled = false;
         ctx.translate(-o, 0);
@@ -2339,7 +2352,7 @@ function drawWorld() {
         ctx.save();
         traceTopWall();
         ctx.clip();
-        _paintStonePattern(scrollX, 0.5 * alpha);
+        _paintStonePattern(scrollX, 0.5 * alpha, [xs[0], -2, xs[n-1], topMax]);
         ctx.restore();
 
         traceBotWall();
@@ -2352,7 +2365,7 @@ function drawWorld() {
         ctx.save();
         traceBotWall();
         ctx.clip();
-        _paintStonePattern(scrollX, 0.5 * alpha);
+        _paintStonePattern(scrollX, 0.5 * alpha, [xs[0], botMin, xs[n-1], H + 2]);
         ctx.restore();
         ctx.restore();
     };
@@ -2539,7 +2552,7 @@ function drawWorld() {
         ctx.fillStyle = bgrd;
         ctx.fill();
         ctx.clip();
-        _paintStonePattern(scrollX);
+        _paintStonePattern(scrollX, 0.5, [sx - bo.hl - 2, bo.y - bo.upMax - 2, sx + bo.hl + 2, bo.y + bo.dnMax + 2]);
         ctx.restore();
         // Rim glow as a glow stamp (_glowStamp), the crisp rim live on top of it.
         const rimClr = rgb(theme.stalEdge, 0.7), glowClr = rgb(theme.stalEdge, 0.5);
@@ -7629,6 +7642,15 @@ function drawDeathFreeze() {
 
 function draw() {
     _menuBlurSlot = 0; _menuBlurFrame++;
+    // Every frame paints the whole canvas (drawWorld's background first), so the last
+    // frame's pixels are never needed. A clearRect of the whole canvas tells Chromium so:
+    // it drops the copy of the presented frame it otherwise keeps. Lenovo Tab M10 (PowerVR,
+    // native app, 2026-12-03): 27.7 -> 24.0 ms a frame in flight. An opaque full fillRect did
+    // not do it.
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.restore();
     drawWorld();
     drawHUD();
     if (phase === 'title') drawTitleScreen();
