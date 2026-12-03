@@ -1941,6 +1941,42 @@ function _bakedDraw(key, x0, y0, x1, y1, padDev, fn, blitAlpha = 1) {
     ctx.restore();
 }
 
+// Glow stamps: the shadow of a moving shape whose outline never changes (a boulder's rim),
+// rendered once without the shape itself (drawn off-canvas, its shadow offset back in) and
+// stamped at the nearest device pixel every frame; the crisp outline stays live on top.
+// A 12 px blur moved by half a device pixel does not show. fn(g) draws the shape, with its
+// shadow settings, relative to (ox, oy); bx0..by1 bound it, padDev the blur in device px.
+// The boulder rim's blur was ~11 ms a frame on a Mali (Redmi A5, native app, 2026-12-03).
+const _glowStamps = new Map();
+function _glowStamp(key, ox, oy, bx0, by0, bx1, by1, padDev, fn) {
+    const m = ctx.getTransform();
+    if (m.b !== 0 || m.c !== 0 || m.a <= 0 || m.d <= 0) {   // a rotated frame: draw it live
+        ctx.save(); ctx.translate(ox, oy); fn(ctx); ctx.restore(); return;
+    }
+    const k = `${key}|${m.a},${m.d}|${ctx.globalAlpha}`;
+    let e = _glowStamps.get(k);
+    if (!e) {
+        if (_glowStamps.size >= 32) _glowStamps.clear();
+        const w = Math.ceil(m.a * (bx1 - bx0) + padDev * 2), h = Math.ceil(m.d * (by1 - by0) + padDev * 2);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, w); c.height = Math.max(1, h);
+        const g = c.getContext('2d');
+        const off = w + 1000;   // device px: the shape lands off the canvas, its shadow on it
+        g.setTransform(m.a, 0, 0, m.d, padDev - m.a * bx0 - off, padDev - m.d * by0);
+        g.globalAlpha = ctx.globalAlpha;
+        fn(g);
+        g.shadowOffsetX = 0;
+        e = { cv: c, dx: -m.a * bx0 + padDev, dy: -m.d * by0 + padDev, off };
+        _glowStamps.set(k, e);
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(e.cv, Math.round(m.a * ox + m.e - e.dx), Math.round(m.d * oy + m.f - e.dy));
+    ctx.restore();
+}
+
 let _motifDarkVis = 0, _motifDarkT = 0;
 function drawMotifDark() {
     const live = (phase === 'play' || phase === 'dead') && approachLeft <= 0;
@@ -2461,14 +2497,28 @@ function drawWorld() {
         ctx.clip();
         _paintStonePattern(scrollX);
         ctx.restore();
+        // Rim glow as a glow stamp (_glowStamp), the crisp rim live on top of it.
+        const rimClr = rgb(theme.stalEdge, 0.7), glowClr = rgb(theme.stalEdge, 0.5);
+        _glowStamp(`boulder|${bo.wx}|${rimClr}|${glowClr}`, sx, bo.y, -bo.hl - 2, -bo.upMax - 2, bo.hl + 2, bo.dnMax + 2, 12 * 2, (g) => {
+            const sh = g === ctx ? 0 : g.canvas.width + 1000;
+            g.beginPath();
+            for (let i = 0; i <= BOULDER_PROF_N; i++) g.lineTo(BOULDER_U[i] * bo.hl, -bo.up[i]);
+            for (let i = BOULDER_PROF_N - 1; i > 0; i--) g.lineTo(BOULDER_U[i] * bo.hl, bo.dn[i]);
+            g.closePath();
+            g.lineJoin    = 'round';
+            g.shadowColor = glowClr;
+            g.shadowBlur  = 12;
+            g.shadowOffsetX = sh;
+            g.strokeStyle = rimClr;
+            g.lineWidth   = 2;
+            g.stroke();
+            g.shadowBlur = 0; g.shadowOffsetX = 0;
+        });
         islandPath(bo, sx);
         ctx.lineJoin    = 'round';
-        ctx.shadowColor = rgb(theme.stalEdge, 0.5);
-        ctx.shadowBlur  = 12;
-        ctx.strokeStyle = rgb(theme.stalEdge, 0.7);
+        ctx.strokeStyle = rimClr;
         ctx.lineWidth   = 2;
         ctx.stroke();
-        ctx.shadowBlur = 0;
         // Faint highlight along the upper face
         ctx.beginPath();
         for (let i = 2; i <= BOULDER_PROF_N - 2; i++) ctx.lineTo(sx + BOULDER_U[i] * bo.hl, bo.y - bo.up[i] + 2.5);

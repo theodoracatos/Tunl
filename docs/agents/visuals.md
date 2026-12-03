@@ -167,6 +167,10 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
   with the canvas on the GPU; title 7.7 -> 17.8 fps there, pixels within 5/255. Its key must
   name every input; something that moves every frame must not go through it (it would
   rebake each frame) - the flight ship is `drawShip3D`, not `drawShip`.
+- **A moving shape with a fixed outline gets a glow stamp** (`_glowStamp`): its shadow is
+  rendered once without the shape (drawn off-canvas, shadow offset back) and stamped at the
+  nearest device pixel; the crisp outline stays live. The boulder rim: ~11 ms a frame on the
+  Mali, sector 8 frozen 79 -> 33 ms per 3 draws.
 - **Low-memory Android phones raster at `LOWMEM_RASTER_MAX`** (`constants.js`, Android app,
   `navigator.deviceMemory <= 2`; user's call for 20.0): fill rate is their limit.
 - **The apps draw the city skyline flat** (`approach.js`, `CITY_FLAT` per frame, web keeps
