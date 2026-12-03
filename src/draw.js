@@ -2537,14 +2537,15 @@ function drawWorld() {
                       : bestMarker.side === 'top' ? bmb.top : bmb.bot;
             const pulse = 0.7 + 0.3 * Math.sin(gtime * 3.5);
             const mr    = PR * 1.9;
+            // Glow stamped (_ringGlowStamp) at pulse * pulse, as the live shadow took the pulse
+            // from its colour and the stroke; the ring stays live. ~12 ms a frame on a Redmi A5
+            // while the marker was on screen (native app, 2026-12-03).
+            _ringGlowStamp('bestMarker', sx, by, mr, 2.2, 'rgba(255,215,0,0.75)', 'rgba(255,190,0,0.85)', 10, pulse * pulse);
             ctx.beginPath();
             ctx.arc(sx, by, mr, 0, Math.PI * 2);
             ctx.strokeStyle = `rgba(255,215,0,${0.75 * pulse})`;
             ctx.lineWidth   = 2.2;
-            ctx.shadowColor = `rgba(255,190,0,${0.85 * pulse})`;
-            ctx.shadowBlur  = 10;
             ctx.stroke();
-            ctx.shadowBlur  = 0;
             // Star center
             ctx.beginPath();
             ctx.arc(sx, by, 2.4, 0, Math.PI * 2);

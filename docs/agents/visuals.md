@@ -195,10 +195,10 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
   shadow, baked per pulse level (`FIRE_CONE_LEVELS`) and drawn in the pitched frame; edges
   within 45/255 on the Mali, 26/255 in WebKit. Perf tests must cover a run past the best: a
   bench with best 0 never lights ON FIRE and missed this.
-- **State rings stamp their glow too** (`_ringGlowStamp`): the magnet ring and the
-  hit-invulnerability ring (stamped in the unpitched frame: a circle round the pivot ignores
+- **State rings stamp their glow too** (`_ringGlowStamp`): the magnet ring, the best-run
+  marker and the hit-invulnerability ring (stamped in the unpitched frame: a circle round the pivot ignores
   the pitch). Each blurred stroke was 13-22 ms a frame on the Mali while the state lasted
-  (live 39 -> 17 and 31 -> 17 ms). Sweep the run states (`magnetTime`, `invulnT`, `warpTime`,
+  (live 39 -> 17, 31 -> 17, marker 29 -> 17 ms). Sweep the run states (`magnetTime`, `invulnT`, `warpTime`,
   `frenzyTime`, `onFire`, ...) when benching: a plain flight shows none of them.
 - **Low-memory Android phones raster at `LOWMEM_RASTER_MAX`** (`constants.js`, Android app,
   `navigator.deviceMemory <= 2`; user's call for 20.0): fill rate is their limit.

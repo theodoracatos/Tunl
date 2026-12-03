@@ -2711,4 +2711,5 @@ moment on (the first benches had best 0 and never lit it). The afterburner cones
 was the cost, the embers' 10 px blur a small part; both now come from sprites (`_fireConeStamp`
 per pulse level, `_emberGlow` per hue and radius step).
 A sweep of the run states found two more blurred strokes held for seconds at a time: the
-magnet ring and the hit-invulnerability ring, now glow stamps (`_ringGlowStamp`).
+magnet ring and the hit-invulnerability ring, now glow stamps (`_ringGlowStamp`), and the
+best-run marker's ring the same way.
