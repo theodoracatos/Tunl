@@ -152,4 +152,9 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
   a 250 ms rule re-captured every frame below 4 fps, ~190 ms of readback + JS blur each.
 - Measured free there: crystals, coins, the 3D ship, the HUD, `clip()`. (An earlier
   "full-screen gradients are free" read was a bisect that never matched the call site.)
-  The biggest remaining lever is the raster scale, a visual call.
+- **Low-memory Android phones raster at `LOWMEM_RASTER_MAX`** (`constants.js`, Android app,
+  `navigator.deviceMemory <= 2`; user's call for 20.0): fill rate is their limit.
+- **The apps draw the city skyline flat** (`approach.js`, `CITY_FLAT` per frame, web keeps
+  the gradients; user's call for 20.0): a gradient fill/stroke of a big path is the cost.
+- Bisect trap: walking `new Error().stack` per canvas call costs more than most draws on
+  these CPUs and swamps the A/B. Record the call order once, then skip by call index.

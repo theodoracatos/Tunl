@@ -45,6 +45,12 @@ const MOON_X = 0.075, MOON_Y = 0.19, MOON_R = 0.042;   // screen fractions; clea
 const MOON_TONE = [232, 234, 242];                      // pale silver, tinted a little toward the day's rock
 const MOON_MARIA = [[-0.30, -0.18, 0.28], [0.22, 0.10, 0.22], [-0.05, 0.38, 0.16], [0.34, -0.34, 0.12]];
 const MOONLIGHT_RIM = 0.42;   // alpha of the cool rim the moon puts on roofs and left facades
+// The apps draw the skyline flat (20.0, the user's call): each layer one colour (the old
+// left-to-right moon tint's midpoint) and the roof rims one alpha (the moonlight falloff's
+// midpoint) instead of a gradient per path. A gradient fill/stroke of the skyline cost a
+// Redmi A5 ~22 ms and a Lenovo Tab M10 ~17 ms a frame (+~6 ms the rims), a solid one
+// nothing (native app, frozen title scene A/B, 2026-12-03). Web keeps the gradients.
+// Asked per frame (isWeb() can read true for a beat on an old WebView's cold start).
 const CITY_TILE = Math.ceil(W * 1.6);   // each layer's building list wraps at this width
 // Lit windows (2026-09-24): the two far layers only, so the city switches its lights on while
 // the ship flies over it. A window is lit while its hash is below the level; the level starts
@@ -379,6 +385,8 @@ function drawApproachScene(theme, dayRock) {
     moonRim.addColorStop(0, rgb(moonLit, MOONLIGHT_RIM));
     moonRim.addColorStop(0.5, rgb(moonLit, MOONLIGHT_RIM * 0.45));
     moonRim.addColorStop(1, rgb(moonLit, MOONLIGHT_RIM * 0.12));
+    const cityRim = rgb(moonLit, MOONLIGHT_RIM * 0.45);   // CITY_FLAT: the gradient's middle
+    const CITY_FLAT = !isWeb();
 
     // Skyline: three silhouette layers, one path + one fill each, no shadowBlur.
     const blink = gtime;
@@ -389,10 +397,14 @@ function drawApproachScene(theme, dayRock) {
         const off = (cityScroll * L.f) % CITY_TILE;
         // The side toward the moon is a touch lighter and cooler than the far side.
         const base = lerpClr(lerpClr(skyLow, skyTop, 0.35), theme.bg, L.tone);
-        const lf = ctx.createLinearGradient(0, 0, W, 0);
-        lf.addColorStop(0, rgb(lerpClr(base, moonLit, 0.10)));
-        lf.addColorStop(1, rgb(base));
-        ctx.fillStyle = lf;
+        if (CITY_FLAT) {
+            ctx.fillStyle = rgb(lerpClr(base, moonLit, 0.05));
+        } else {
+            const lf = ctx.createLinearGradient(0, 0, W, 0);
+            lf.addColorStop(0, rgb(lerpClr(base, moonLit, 0.10)));
+            lf.addColorStop(1, rgb(base));
+            ctx.fillStyle = lf;
+        }
         ctx.beginPath();
         for (const b of L.bld) {
             let x = b.x - off;
@@ -433,7 +445,7 @@ function drawApproachScene(theme, dayRock) {
             if (x + CITY_TILE < xEnd) _traceRim(x + CITY_TILE, b);
         }
         ctx.globalAlpha = 0.6 + 0.4 * (li / (_cityLayers.length - 1));
-        ctx.strokeStyle = moonRim; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = CITY_FLAT ? cityRim : moonRim; ctx.lineWidth = 1; ctx.stroke();
         ctx.globalAlpha = 1;
         // Aircraft-warning beacons on masts and spires, in the day colour, slow blink.
         if (li > 0) {

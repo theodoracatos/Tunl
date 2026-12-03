@@ -2684,3 +2684,17 @@ prototype: while Hindi is active, a centre/right/end line holding Devanagari is 
 left-aligned from its measured width. Latin-only lines and every other language take the
 untouched path (one string compare). `test-i18n.js` checks the wrapper with a recording
 prototype; a mutation of the right-align offset fails it.
+
+## Frame cost on low-end Android: 20.0 (2026-12-02/03)
+
+Measured only in the native app (user: "alles andere bringt nichts"), on a Redmi A5 (Mali-G57,
+low_ram, ~7-10 fps in deep sectors before) and a Lenovo Tab M10 FHD Plus (PowerVR GE8320).
+Look-identical: shield bubbles baked (`_shieldBubbleSprite`), the stone pattern sampled 1:1
+(`_stonePattern`), big soft gradients as soft layers (`_softLayer`), the menu blur captured
+once per opening (a 250 ms rule re-captured every frame below 4 fps). User's visual calls for
+20.0: low-memory Android phones (`navigator.deviceMemory <= 2`, Android app only) raster at
+`LOWMEM_RASTER_MAX` instead of the native ~1.7x (deep scene 100 -> 50 ms); the apps draw the
+city skyline flat (one colour per layer, one rim alpha; title 175 -> 129 / 314 -> 231 ms per 3
+draws). Rejected after measuring: the city silhouettes as clip + soft-layer blit and the entry
+shadow as a soft layer (slower or mixed on the two GPUs), a cached mouth-light canvas, a path
+fill for the stone.
