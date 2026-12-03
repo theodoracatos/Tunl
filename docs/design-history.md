@@ -2706,3 +2706,7 @@ ship's per-face strokes replaced by grown fills (`_traceGrown`), the title U's p
 a crossfade of `LOGO_GLOW_LEVELS` baked stamps (Redmi title 50 -> 20 ms per draw). Rejected: an
 underlay fill under the ship's faces instead of the strokes (grey seams showed on the
 fuselage), a pose-keyed ship sprite (the roll is a spring that moves every frame).
+Then the ON FIRE stretch: a run past the day's best fell to ~30 fps on the Redmi from that
+moment on (the first benches had best 0 and never lit it). The afterburner cones' 20 px blur
+was the cost, the embers' 10 px blur a small part; both now come from sprites (`_fireConeStamp`
+per pulse level, `_emberGlow` per hue and radius step).

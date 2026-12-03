@@ -2034,6 +2034,81 @@ function _glowStamp(key, ox, oy, bx0, by0, bx1, by1, padDev, fn, blitAlpha = 1) 
     ctx.restore();
 }
 
+// ON FIRE afterburner cone (drawWorld): a triangle from the nozzle (nx, ny) back to
+// nx - cLen, filled with a hot gradient over a 20 px orange shadow. Live it was the costliest
+// draw of an ON FIRE run: a Redmi A5 ran at 30 fps instead of 60 from the moment a run beat
+// the day's best (native app, 2026-12-03). _fireConeStamp bakes it once per pulse level
+// (FIRE_CONE_LEVELS across the pulse's whole 0.7..1 range) and device scale, shadow included,
+// nozzle at (ox, oy) device px; one sprite serves both nozzles. A cone's shadow lies
+// under its own fill only, so blitting cone by cone composites exactly as drawing them did.
+const FIRE_CONE_LEVELS = 24, FIRE_CONE_PULSE_MIN = 0.7;
+function _fireConePath(g, nx, ny, cLen) {
+    const cW = PR * 0.30;
+    g.beginPath();
+    g.moveTo(nx,        ny - cW);
+    g.lineTo(nx - cLen, ny);
+    g.lineTo(nx,        ny + cW);
+    g.closePath();
+    const lg = g.createLinearGradient(nx, ny, nx - cLen, ny);
+    lg.addColorStop(0,    'rgba(255,255,220,0.95)');
+    lg.addColorStop(0.15, 'rgba(255,150,30,0.85)');
+    lg.addColorStop(0.5,  'rgba(255,60,10,0.45)');
+    lg.addColorStop(1,    'rgba(255,20,0,0)');
+    g.fillStyle   = lg;
+    g.shadowColor = 'rgba(255,120,20,0.9)';
+    g.shadowBlur  = 20;
+    g.fill();
+    g.shadowBlur  = 0;
+}
+const _fireConeStamps = new Map();
+function _fireConeStamp(pulse, sc) {
+    const q = Math.round(Math.max(0, Math.min(1, (pulse - FIRE_CONE_PULSE_MIN) / (1 - FIRE_CONE_PULSE_MIN))) * (FIRE_CONE_LEVELS - 1));
+    const k = q + '|' + sc;
+    let e = _fireConeStamps.get(k);
+    if (!e) {
+        if (_fireConeStamps.size >= FIRE_CONE_LEVELS * 2) _fireConeStamps.clear();
+        const cLen = PR * 8.0 * (FIRE_CONE_PULSE_MIN + (1 - FIRE_CONE_PULSE_MIN) * q / (FIRE_CONE_LEVELS - 1));
+        const pad = 20 * 1.6 + 2;   // blur 20 = sigma 10 device px; ~3 sigma
+        const ox = Math.ceil(cLen * sc + pad), oy = Math.ceil(PR * 0.30 * sc + pad);
+        const c = document.createElement('canvas');
+        c.width = ox + Math.ceil(pad); c.height = oy * 2;
+        const g = c.getContext('2d');
+        g.setTransform(sc, 0, 0, sc, ox, oy);
+        _fireConePath(g, 0, 0, cLen);
+        e = { cv: c, ox, oy };
+        _fireConeStamps.set(k, e);
+    }
+    return e;
+}
+
+// On-fire embers' glow (draw.js thrust particles, update.js `fire`): the shadow of a disc of
+// radius rDev device px in hsl(h, 100%, 60%) with shadowBlur 10, baked once per hue step and
+// radius step and drawn at the ember's alpha. Shadow only: the disc is drawn off the canvas
+// and its shadow offset back in (the _glowStamp trick).
+const EMBER_HUE_STEP = 2, EMBER_R_STEP = 0.25;
+const _emberGlows = new Map();
+function _emberGlow(h, rDev) {
+    const hq = Math.round(h / EMBER_HUE_STEP) * EMBER_HUE_STEP;
+    const rq = Math.max(1, Math.round(rDev / EMBER_R_STEP)) * EMBER_R_STEP;
+    const k = hq + '|' + rq;
+    let e = _emberGlows.get(k);
+    if (!e) {
+        if (_emberGlows.size >= 256) _emberGlows.clear();
+        const half = Math.ceil(rq + 10 * 1.6) + 2;   // blur 10 = sigma 5 device px; ~3 sigma
+        const c = document.createElement('canvas');
+        c.width = c.height = half * 2;
+        const g = c.getContext('2d');
+        const off = c.width + 1000;
+        g.shadowColor = `hsl(${hq},100%,60%)`;
+        g.shadowBlur = 10;
+        g.shadowOffsetX = off;
+        g.beginPath(); g.arc(half - off, half, rq, 0, Math.PI * 2); g.fill();
+        e = { cv: c, half };
+        _emberGlows.set(k, e);
+    }
+    return e;
+}
+
 let _motifDarkVis = 0, _motifDarkT = 0;
 function drawMotifDark() {
     const live = (phase === 'play' || phase === 'dead') && approachLeft <= 0;
@@ -2804,16 +2879,32 @@ function drawWorld() {
     // (update.js, tagged `fire`) get a shadowBlur glow the plain thrust burst doesn't --
     // they're meant to read as flame, not just colored exhaust, so they need actual light
     // spilling onto the dark tunnel around them, not just a saturated fill.
+    // The glow comes from a baked sprite (_emberGlow), drawn at the alpha the live shadow
+    // had; the ember itself stays a live fill. Thirty-odd blurred embers a frame cost a Redmi
+    // A5 ~1 ms of every ON FIRE frame (native app, 2026-12-03; the cones below cost far more).
+    const mEm = ctx.getTransform(), emSprite = mEm.b === 0 && mEm.c === 0 && mEm.a > 0 && mEm.a === mEm.d;
     for (const p of thrustParts) {
         const a = Math.max(p.life, 0);
         const blue = p.h > 150;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(p.r * p.life, 0.4), 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(${p.h},100%,${blue ? 68 : 84}%,${a})`;
+        const rr = Math.max(p.r * p.life, 0.4);
         if (p.fire) {
-            ctx.shadowColor = `hsla(${p.h},100%,60%,${a})`;
-            ctx.shadowBlur  = 10;
+            if (emSprite) {
+                // A shadow's alpha is the shape's times the shadow colour's: a * a.
+                const e = _emberGlow(p.h, rr * mEm.a);
+                ctx.save();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.globalAlpha *= a * a;
+                ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(e.cv, Math.round(mEm.a * p.x + mEm.e) - e.half, Math.round(mEm.d * p.y + mEm.f) - e.half);
+                ctx.restore();
+            } else {
+                ctx.shadowColor = `hsla(${p.h},100%,60%,${a})`;
+                ctx.shadowBlur  = 10;
+            }
         }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${p.h},100%,${blue ? 68 : 84}%,${a})`;
         ctx.fill();
         if (p.fire) ctx.shadowBlur = 0;
     }
@@ -3082,26 +3173,21 @@ function drawWorld() {
         // technique (so it reads as "the ship's exhaust", not a floating shape), but
         // longer, wider, and pure hot orange-red rather than fading to blue-purple, so
         // the two stay visually distinct on the frames both are burning at once.
+        // Both cones come from one baked sprite (_fireConeStamp) drawn in the pitched frame;
+        // the live path below is the fallback for a skewed frame or a faded/blended pass.
         if (onFire && phase === 'play') {
             const pulse = 0.85 + 0.15 * Math.sin(gtime * 9);
+            const m = ctx.getTransform(), sc = Math.hypot(m.a, m.b);
+            const stamp = Math.abs(Math.hypot(m.c, m.d) - sc) < 1e-6 && m.a * m.d - m.b * m.c > 0
+                       && ctx.globalAlpha === 1 && ctx.globalCompositeOperation === 'source-over';
             for (const ns of [-1, 1]) {
                 const nx = PX + PR * SHIP_NOZZLE_X, ny = py + PR * shipNozzleDY(ns);
-                const cLen = PR * 8.0 * pulse, cW = PR * 0.30;
-                ctx.beginPath();
-                ctx.moveTo(nx,        ny - cW);
-                ctx.lineTo(nx - cLen, ny);
-                ctx.lineTo(nx,        ny + cW);
-                ctx.closePath();
-                const lg = ctx.createLinearGradient(nx, ny, nx - cLen, ny);
-                lg.addColorStop(0,    'rgba(255,255,220,0.95)');
-                lg.addColorStop(0.15, 'rgba(255,150,30,0.85)');
-                lg.addColorStop(0.5,  'rgba(255,60,10,0.45)');
-                lg.addColorStop(1,    'rgba(255,20,0,0)');
-                ctx.fillStyle   = lg;
-                ctx.shadowColor = 'rgba(255,120,20,0.9)';
-                ctx.shadowBlur  = 20;
-                ctx.fill();
-                ctx.shadowBlur  = 0;
+                if (stamp) {
+                    const e = _fireConeStamp(pulse, sc);
+                    ctx.drawImage(e.cv, nx - e.ox / sc, ny - e.oy / sc, e.cv.width / sc, e.cv.height / sc);
+                    continue;
+                }
+                _fireConePath(ctx, nx, ny, PR * 8.0 * pulse);
             }
         }
 

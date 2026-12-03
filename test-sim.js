@@ -2594,6 +2594,37 @@ const FAKE_AC = `(() => {
     check(`the title's U glow comes from ${u.keys} baked stamps over 10 s of pulse (${u.bakes} bakes)`,
         u.keys >= 2 && u.keys <= u.levels && u.bakes === u.keys);
 
+    // ON FIRE adds no blur of its own but the trail's: the afterburner cones come from
+    // _fireConeStamp (at most FIRE_CONE_LEVELS sprites over the whole pulse) and the embers'
+    // glow from _emberGlow. Live, those blurs held a Redmi A5 at 30 fps instead of 60 for the
+    // rest of every run that beat the day's best.
+    const fo = boot()(`(() => {
+        die = () => false; startPlay(); onFire = true;
+        // The fake context keeps no state stack: give it one for the two fields the sprites check.
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+        const stk = []; const SV = ctx.save, RS = ctx.restore;
+        ctx.save = function () { stk.push([ctx.globalAlpha, ctx.globalCompositeOperation]); };
+        ctx.restore = function () { const t = stk.pop(); if (t) [ctx.globalAlpha, ctx.globalCompositeOperation] = t; };
+        for (let i = 0; i < 40; i++) { holding = i % 2 === 0; update(1 / 60); }
+        const embers = thrustParts.filter(p => p.fire).length;
+        let bakes = 0; const mk = document.createElement;
+        document.createElement = function (t) { if (new Error().stack.includes('_fireConeStamp')) bakes++; return mk.call(this, t); };
+        for (let i = 0; i < 120; i++) { gtime += 1 / 60; draw(); }
+        document.createElement = mk;
+        const blurs = [];
+        Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get: () => 0, set: v => { if (v > 0) blurs.push(v); } });
+        const count = v => blurs.filter(b => b === v).length;
+        const run = () => { blurs.length = 0; draw(); return { b20: count(20), b10: count(10) }; };
+        const fire = run();
+        const all = thrustParts; thrustParts = all.filter(p => !p.fire); const noEmbers = run(); thrustParts = all;
+        onFire = false; const calm = run(); onFire = true;
+        delete ctx.shadowBlur; ctx.save = SV; ctx.restore = RS;
+        return { embers, bakes, keys: _fireConeStamps.size, levels: FIRE_CONE_LEVELS, fire, noEmbers, calm };
+    })()`);
+    check(`ON FIRE: ${fo.embers} embers and both cones draw no live blur, the cones from ${fo.keys} sprites (${JSON.stringify(fo)})`,
+        fo.embers >= 10 && fo.fire.b10 === fo.noEmbers.b10 && fo.fire.b20 === fo.calm.b20
+        && fo.keys >= 2 && fo.keys <= fo.levels && fo.bakes === fo.keys);
+
     // draw() starts by clearing the whole canvas, untransformed: Chromium then drops its copy
     // of the last frame (~13% of a frame on a PowerVR tablet). Anything drawn before it, or a
     // clear under the game's scale, loses that.

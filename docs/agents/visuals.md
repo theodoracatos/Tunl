@@ -189,6 +189,12 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
   frame), not by one hot call: live frame times swing 28-43 ms with the scene, so a gain
   under ~3 ms a frame does not show in live fps there. Judge such a change by the frozen A/B
   with 8 draws per frame (16.7 ms rAF steps hide anything smaller at 3).
+- **ON FIRE draws its blur from sprites** (`_fireConeStamp`, `_emberGlow`): the afterburner
+  cones' 20 px blur held a Redmi A5 at ~30 fps for the rest of every run that beat the day's
+  best (live S7 31.5 -> ~19 ms a frame; Lenovo ~50 -> ~42). The cone sprite carries shape and
+  shadow, baked per pulse level (`FIRE_CONE_LEVELS`) and drawn in the pitched frame; edges
+  within 45/255 on the Mali, 26/255 in WebKit. Perf tests must cover a run past the best: a
+  bench with best 0 never lights ON FIRE and missed this.
 - **Low-memory Android phones raster at `LOWMEM_RASTER_MAX`** (`constants.js`, Android app,
   `navigator.deviceMemory <= 2`; user's call for 20.0): fill rate is their limit.
 - **The apps draw the city skyline flat** (`approach.js`, `CITY_FLAT` per frame, web keeps
