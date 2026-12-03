@@ -2625,6 +2625,25 @@ const FAKE_AC = `(() => {
         fo.embers >= 10 && fo.fire.b10 === fo.noEmbers.b10 && fo.fire.b20 === fo.calm.b20
         && fo.keys >= 2 && fo.keys <= fo.levels && fo.bakes === fo.keys);
 
+    // The magnet ring and the hit-invulnerability ring stamp their glow (_ringGlowStamp):
+    // holding either state adds no live shadowBlur to a frame. Live, each blurred stroke
+    // was 13-22 ms a frame on a Redmi A5 for as long as the state lasted.
+    const rg = boot()(`(() => {
+        die = () => false; startPlay();
+        for (let i = 0; i < 40; i++) { holding = i % 2 === 0; update(1 / 60); }
+        const blurs = [];
+        Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get: () => 0, set: v => { if (v > 0) blurs.push(v); } });
+        const run = () => { blurs.length = 0; draw(); return blurs.length; };
+        draw();   // bake
+        const calm = run();
+        magnetTime = magnetTimeMax = 4; draw(); const magnet = run(); magnetTime = 0;
+        invulnT = 0.95; draw(); const invuln = run(); invulnT = 0;
+        delete ctx.shadowBlur;
+        return { calm, magnet, invuln, stamps: [..._glowStamps.keys()].filter(k => /^(magnet|invuln)/.test(k)).length };
+    })()`);
+    check(`the magnet and invulnerability rings add no live blur (${JSON.stringify(rg)})`,
+        rg.magnet === rg.calm && rg.invuln === rg.calm && rg.stamps >= 2);
+
     // draw() starts by clearing the whole canvas, untransformed: Chromium then drops its copy
     // of the last frame (~13% of a frame on a PowerVR tablet). Anything drawn before it, or a
     // clear under the game's scale, loses that.

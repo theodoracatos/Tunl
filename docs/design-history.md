@@ -2710,3 +2710,5 @@ Then the ON FIRE stretch: a run past the day's best fell to ~30 fps on the Redmi
 moment on (the first benches had best 0 and never lit it). The afterburner cones' 20 px blur
 was the cost, the embers' 10 px blur a small part; both now come from sprites (`_fireConeStamp`
 per pulse level, `_emberGlow` per hue and radius step).
+A sweep of the run states found two more blurred strokes held for seconds at a time: the
+magnet ring and the hit-invulnerability ring, now glow stamps (`_ringGlowStamp`).

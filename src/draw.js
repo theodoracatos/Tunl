@@ -2034,6 +2034,21 @@ function _glowStamp(key, ox, oy, bx0, by0, bx1, by1, padDev, fn, blitAlpha = 1) 
     ctx.restore();
 }
 
+// The glow of a stroked circle of radius r round (cx, cy) as a glow stamp: the stroke's shadow
+// only, baked at full strength and drawn at alpha (the live stroke on top is the caller's).
+// In a frame _glowStamp cannot stamp it draws shadow and stroke live at that alpha instead.
+function _ringGlowStamp(key, cx, cy, r, lw, ink, glow, blur, alpha) {
+    _glowStamp(`${key}|${r}|${lw}|${ink}|${glow}|${blur}`, cx, cy, -r - lw, -r - lw, r + lw, r + lw, blur * 2, (g) => {
+        const live = g === ctx;
+        g.beginPath();
+        g.arc(0, 0, r, 0, Math.PI * 2);
+        g.strokeStyle = ink; g.lineWidth = lw;
+        g.shadowColor = glow; g.shadowBlur = blur; g.shadowOffsetX = live ? 0 : g.canvas.width + 1000;
+        if (live) { g.save(); g.globalAlpha *= alpha; g.stroke(); g.restore(); } else g.stroke();
+        g.shadowBlur = 0; g.shadowOffsetX = 0;
+    }, alpha);
+}
+
 // ON FIRE afterburner cone (drawWorld): a triangle from the nozzle (nx, ny) back to
 // nx - cLen, filled with a hot gradient over a 20 px orange shadow. Live it was the costliest
 // draw of an ON FIRE run: a Redmi A5 ran at 30 fps instead of 60 from the moment a run beat
@@ -3100,16 +3115,19 @@ function drawWorld() {
     }
 
     // Magnet ring
+    // Its glow is a glow stamp per half device pixel of radius (_glowStamp), drawn at the
+    // ring's alpha; the ring stays live. The live blurred stroke was ~25 ms a frame on a
+    // Redmi A5 for as long as a magnet lasted (native app, 2026-12-03).
     if (magnetTime > 0 && phase === 'play') {
         const sp = 1 + 0.20 * Math.sin(gtime * 11);
+        const r = PR * (3.2 + 0.35 * sp), ka = Math.min(magnetTime / 1.5, 1.0);
+        const sc = ctx.getTransform().a, rq = Math.round(r * sc * 2) / (sc * 2);
+        _ringGlowStamp('magnet', PX, py, rq, 2.0, 'rgba(80,255,130,0.75)', 'rgba(60,255,110,0.85)', 12, ka);
         ctx.beginPath();
-        ctx.arc(PX, py, PR * (3.2 + 0.35 * sp), 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(80,255,130,${Math.min(magnetTime / 1.5, 1.0) * 0.75})`;
+        ctx.arc(PX, py, r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(80,255,130,${ka * 0.75})`;
         ctx.lineWidth   = 2.0;
-        ctx.shadowColor = 'rgba(60,255,110,0.85)';
-        ctx.shadowBlur  = 12;
         ctx.stroke();
-        ctx.shadowBlur  = 0;
     }
 
     // Ghost of today's best run (update.js). Drawn before the Player block below, not
@@ -3157,6 +3175,7 @@ function drawWorld() {
         const sk = SKINS[activeSkin] || SKINS[0];
         const [sr, sg, sb] = sk.shadow;
         const pitchAngle = shipPitch;
+        const mLevel = ctx.getTransform();   // the unpitched frame (the invuln ring's glow stamp)
         ctx.save();
         ctx.translate(PX, py);
         ctx.rotate(pitchAngle);
@@ -3199,14 +3218,19 @@ function drawWorld() {
         if (invulnT > 0 && phase === 'play') {
             invulnAlpha = Math.floor(invulnT * 10) % 2 === 0 ? 1 : 0.35;
             const ringA = 0.4 + 0.3 * Math.sin(gtime * 14);
+            // A circle round the pivot ignores the pitch, so its glow is stamped in the
+            // unpitched frame (_glowStamp needs an axis-aligned one), at ringA * ringA: the
+            // live shadow took ringA from its colour and ringA again from the stroke. ~17 ms
+            // a frame on a Redmi A5 live, after every hit and warp (native app, 2026-12-03).
+            ctx.save();
+            ctx.setTransform(mLevel);
+            _ringGlowStamp('invuln', PX, py, PR * 1.8, 2, 'rgb(120,220,255)', 'rgba(120,220,255,0.8)', 10, ringA * ringA);
+            ctx.restore();
             ctx.beginPath();
             ctx.arc(PX, py, PR * 1.8, 0, Math.PI * 2);
             ctx.strokeStyle = `rgba(120,220,255,${ringA})`;
             ctx.lineWidth   = 2;
-            ctx.shadowColor = `rgba(120,220,255,${ringA * 0.8})`;
-            ctx.shadowBlur  = 10;
             ctx.stroke();
-            ctx.shadowBlur  = 0;
         }
 
         // CONCEPT A: the in-scene ship at PX (this same idle render used to sit
