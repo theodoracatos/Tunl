@@ -6932,10 +6932,14 @@ function drawDeathScreen() {
 
     ctx.fillStyle = `rgba(6,8,20,${a * 0.74})`;
     ctx.beginPath(); ctx.roundRect(PX0, PY0, PW, PH, 12); ctx.fill();
-    sh(12, DAY(0.26));
-    ctx.strokeStyle = DAY(0.40);
-    ctx.lineWidth   = 1.5;
-    ctx.beginPath(); ctx.roundRect(PX0, PY0, PW, PH, 12); ctx.stroke();
+    // The glowing rim is a baked draw (_bakedDraw): its blur was the death screen's main
+    // cost on a Mali and a PowerVR (native app, 2026-12-03).
+    _bakedDraw(`dsRim|${PX0},${PY0},${PW},${PH},${DAY(0.40)},${DAY(0.26)}`, PX0, PY0, PX0 + PW, PY0 + PH, 12 * 2 + 4, (g) => {
+        g.shadowColor = DAY(0.26); g.shadowBlur = 12;
+        g.strokeStyle = DAY(0.40);
+        g.lineWidth   = 1.5;
+        g.beginPath(); g.roundRect(PX0, PY0, PW, PH, 12); g.stroke();
+    });
     sh(0);
 
     // ── eyebrow: which cave this was ──────────────────────────────────────────
@@ -7535,9 +7539,11 @@ function drawDeathScreen() {
         // PLAY AGAIN -- primary, filled in the day colour.
         let bx = R - pw;
         _playBtnRect = { x: bx, y: byT, w: pw, h: bh };
-        sh(14, DAY(b * 0.45));
-        ctx.fillStyle = `rgba(${day[0]},${day[1]},${day[2]},${b * 0.92})`;
-        ctx.beginPath(); ctx.roundRect(bx, byT, pw, bh, 8); ctx.fill();
+        _bakedDraw(`dsPlay|${bx},${byT},${pw},${bh},${DAY(b * 0.45)},${day},${b}`, bx, byT, bx + pw, byT + bh, 14 * 2 + 4, (g) => {
+            g.shadowColor = DAY(b * 0.45); g.shadowBlur = 14;
+            g.fillStyle = `rgba(${day[0]},${day[1]},${day[2]},${b * 0.92})`;
+            g.beginPath(); g.roundRect(bx, byT, pw, bh, 8); g.fill();
+        });
         sh(0);
         btnLabel(T.playAgain, bx + pw / 2, byT + bh / 2, pw * 0.84, `rgba(8,10,20,${b * 0.95})`, DS_TXT);
 

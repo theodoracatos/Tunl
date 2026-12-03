@@ -163,7 +163,7 @@ session there; only an A/B alternated inside one run of a frozen scene counts.
   "full-screen gradients are free" read was a bisect that never matched the call site.)
 - **A static `shadowBlur` draw is a baked draw** (`_bakedDraw`: rendered once offscreen in
   device px with the same transform and sub-pixel phase, then copied 1:1): menu panels,
-  active buttons, the hero ring, `drawShip`'s glow. Each cost ~17-22 ms a frame on the Mali
+  active buttons, the hero ring, `drawShip`'s glow, the death screen's rim and PLAY AGAIN. Each cost ~17-22 ms a frame on the Mali
   with the canvas on the GPU; title 7.7 -> 17.8 fps there, pixels within 5/255. Its key must
   name every input; something that moves every frame must not go through it (it would
   rebake each frame) - the flight ship is `drawShip3D`, not `drawShip`.
