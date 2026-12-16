@@ -4,8 +4,8 @@
 The Duo is the first iPhone with two screenshot sizes, one per display. Raw frames
 come from the headless capture at the Duo's own canvas (Screenshots/README.md):
 
-  node Screenshots/capture/capture.mjs Screenshots/iOS_19.0/duo-inner 951x669   # 2853x2007
-  node Screenshots/capture/capture.mjs Screenshots/iOS_19.0/duo-outer 678x466   # 2034x1398
+  node Screenshots/capture/capture.mjs Screenshots/iOS_20.0/duo-inner 951x669   # 2853x2007
+  node Screenshots/capture/capture.mjs Screenshots/iOS_20.0/duo-outer 678x466   # 2034x1398
 
 Inner display, LANDSCAPE 2853x2007: unfolded, the App Store lays out like a small
 iPad, where landscape shots read fine - so the capture is the hero, as in the Play
@@ -22,8 +22,8 @@ centred between headline and wordmark. Laid out at 1320 wide, scaled by 1.06.
 Copy, palette, fonts and slide order are make-store-portraits.py's (COPY, ACCENT),
 so the Duo sets read as the same listing as the iPhone sets.
 
-Outputs: Screenshots/iOS_19.0/<locale>/duo-inner-landscape/0N.png (2853x2007)
-         Screenshots/iOS_19.0/<locale>/duo-outer-portrait/0N.png  (1398x2034)
+Outputs: Screenshots/iOS_20.0/<locale>/duo-inner-landscape/0N.png (2853x2007)
+         Screenshots/iOS_20.0/<locale>/duo-outer-portrait/0N.png  (1398x2034)
 Run: python3 Screenshots/make-store-duo.py [locale,locale,...]
 Needs Pillow (with raqm for ar/hi) and rsvg-convert.
 """
@@ -41,7 +41,7 @@ _spec = importlib.util.spec_from_file_location("portraits", os.path.join(HERE, "
 P = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(P)      # main() is behind __name__ == "__main__", so this only loads helpers
 
-SRC = os.path.join(HERE, "iOS_19.0")
+SRC = os.path.join(HERE, "iOS_20.0")
 INNER = (2853, 2007)
 OUTER = (1398, 2034)
 
@@ -51,8 +51,15 @@ def load(kind, size):
     if len(files) != len(P.ZOOM):
         sys.exit("expected %d captures in %s/%s, found %d" % (len(P.ZOOM), SRC, kind, len(files)))
     shots = [Image.open(f).convert("RGB") for f in files]
-    for f, s in zip(files, shots):
-        if s.size != size:
+    for i, (f, s) in enumerate(zip(files, shots)):
+        if s.size == size:
+            continue
+        # Since _ZOOM (2026-10-12) a viewport narrower than 956 runs the game at W 956 and
+        # draws it shrunk, so the inner display's canvas comes out a few px short of the
+        # viewport (2853x1999 for 951x669). Stretch a <1% miss back to the store raster.
+        if abs(s.size[0] / size[0] - 1) < 0.01 and abs(s.size[1] / size[1] - 1) < 0.01:
+            shots[i] = s.resize(size, Image.LANCZOS)
+        else:
             sys.exit("%s is %dx%d, expected %dx%d" % (f, *s.size, *size))
     return shots
 

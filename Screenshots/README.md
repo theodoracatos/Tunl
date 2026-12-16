@@ -166,3 +166,30 @@ debriefing ("SECOND LIFE - IN THE APP", the web offer slot) is cut out and must 
 store cut; and it is full-range `yuvj420p`, so the scale carries `in_range=full:out_range=limited`
 (without it blacks lift and the picture washes out). Pick window times from frames pulled with the
 `trim` filter, not from `-ss` seeks - the seek sheets were ~3s off on this file.
+
+## 20.0 refresh and the headless promo video (2026-12-16)
+
+`iOS_20.0/` holds the whole set from one capture of the 20.0 code: iPhone portraits, Play
+9:16 phone frames (16 locales), Play tablet frames (en) and both Duo sets. The title scene
+now runs 4 s of `update()` before it draws - frozen straight after load it caught the
+title's fade-in, so the logo and stat plate came out grey. Since `_ZOOM` (2026-10-12) a
+viewport narrower than 956 comes out a few px short (Duo inner 2853x1999), and
+`make-store-duo.py` stretches a <1% miss back to the store raster.
+
+`capture/render-video.mjs <outDir> [day]` renders a gameplay montage frame by frame at
+1920x1080 (viewport 956x538, dpr 1920/956), same seeding and autopilot as the stills:
+title, approach, a flight window, a star (meter filled at ~420), the laser (~620),
+a deep window, then the ship is let go and crashes into the debriefing. No sound in the
+frames - the cut lays the game's own Nebula bed (`audio/the_mountain.mp3`) under it:
+
+```sh
+ffmpeg -framerate 30 -i out/f%05d.jpg -i audio/the_mountain.mp3 -filter_complex \
+ "[0:v]select='not(between(n,190,249))',setpts=N/30/TB,tpad=stop_mode=clone:stop_duration=2.5,\
+setsar=1,fade=t=in:st=0:d=0.3,fade=t=out:st=32.5:d=0.8,format=yuv420p[v];\
+[1:a]atrim=0:33.333,asetpts=N/SR/TB,afade=t=in:st=0:d=0.3,afade=t=out:st=31.6:d=1.7[a]" \
+ -map "[v]" -map "[a]" -c:v libx264 -profile:v high -preset slow -crf 18 -r 30 \
+ -c:a aac -b:a 192k -ar 44100 -movflags +faststart youtube-1920x1080.mp4
+```
+
+The `select` cuts ~2 s of the approach where the banner hangs over empty sky; frame
+numbers depend on the day and the run, so check a contact sheet before reusing them.

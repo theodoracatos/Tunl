@@ -45,7 +45,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-SRC_DIR = os.path.join(HERE, "iOS_18.4")
+SRC_DIR = os.path.join(HERE, "iOS_20.0")
 W, H = 1320, 2868
 
 VOID = (6, 5, 12)
@@ -77,19 +77,19 @@ FONTS = {  # locale -> (path, ttc index, layout engine, direction, headline px)
 }
 
 # Per-slide zoom region in capture pixels: (centre x, centre y, width). Height
-# follows from the panel aspect. Re-tuned 2026-10-02 against the six 18.4 captures -
+# follows from the panel aspect. Re-tuned 2026-12-16 against the six 20.0 captures -
 # re-check them if the raw shots are replaced.
 ZOOM = [
     (1699, 575, 950),    # title: the ship in its selector ring
-    (520, 600, 760),     # approach: the ship over the dusk skyline
+    (560, 570, 760),     # approach: the ship over the dusk skyline
     (680, 560, 900),     # flight: ship, shield ring, crystals + coin
-    (720, 880, 950),     # star: the starred ship smashing through
-    (1010, 560, 1300),   # deep: shield ring, crystals, the console
+    (650, 470, 950),     # star: the starred ship smashing through
+    (670, 540, 960),     # deep: shield ring, crystals, the console
     (620, 470, 1300),    # debriefing: score, rail, reward chips
 ]
 # The 9:16 Play canvas has a wider, shorter zoom panel, so a few regions need
 # re-centring to keep their subject (ring, score, WORLD header) inside it.
-ZOOM_COMPACT = {0: (1699, 600, 1250), 1: (470, 600, 800), 3: (800, 860, 1250), 4: (1050, 600, 1350), 5: (700, 430, 1500)}
+ZOOM_COMPACT = {0: (1699, 625, 1250), 1: (520, 580, 800), 3: (610, 480, 1100), 4: (950, 520, 1350), 5: (700, 430, 1500)}
 ACCENT = [1, 1, 0, 1, 1, 1]   # which headline line is rose
 
 COPY = {

@@ -2,7 +2,7 @@
  {
   "name": "01_title",
   "day": "20260918",
-  "js": "(()=>{ __tunl.freeze(); dayGrantT=0; draw(); return JSON.stringify({best, lifetimeDist}); })()"
+  "js": "(()=>{ __tunl.freeze(); dayGrantT=0; for(let i=0;i<240;i++) update(1/60); dayGrantT=0; draw(); return JSON.stringify({best, lifetimeDist, titleT}); })()"
  },
  {
   "name": "02_city",
