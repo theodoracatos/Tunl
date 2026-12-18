@@ -123,6 +123,11 @@ there is a name/subtitle/keyword/description change that waited for a version (A
 fields while a version is in review). Apply what its "Before applying" list allows, then move the
 file into this version's `store-metadata/<version>/` folder so `pending/` only holds what is still open.
 
+**4.4 App Store header + search card** -- the iOS 27 "Kopfzeile und Suchergebnisse" picks do NOT carry
+over to a new version (20.0 went live with both slots empty, found 2026-12-18). A version in review shows them
+read-only. Once the new version is live: live version page -> Kopfzeile / Suchergebnisse -> "Inhalte durchsuchen"
+-> pick the approved assets -> "Veroeffentlichen". Put it in the final report as an open step until done.
+
 ## 5. Check flytunl.ch
 
 The marketing site lives in **this repo**, at `flytunl-site/` -- never the Schedly repo
