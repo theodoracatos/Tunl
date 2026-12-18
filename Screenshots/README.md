@@ -193,3 +193,18 @@ setsar=1,fade=t=in:st=0:d=0.3,fade=t=out:st=32.5:d=0.8,format=yuv420p[v];\
 
 The `select` cuts ~2 s of the approach where the banner hangs over empty sky; frame
 numbers depend on the day and the run, so check a contact sheet before reusing them.
+
+## App Store header + search card, rendered (20.0.1, 2026-12-18)
+
+iOS 27's product-page header (21:9, 3840x1646) and search card (3:2) are rendered by the game
+itself at the exact store raster - no upscaled screen recording. `capture/header-video.mjs`
+drives a capture copy of the game whose `constants.js` reads the ship's x from `window.__PXF`
+(recipe in the script header; served on :8788), switches the HUD off, and cuts a window of
+`W/zoom` around the ship with a camera that eases after its y. The plan JSON
+(`iOS_20.0.1/creative/plan-*.json`) names the day, ship skin, zoom, the fast-forward
+predicates and per-frame events (laser, star). For a clean loop it removes cannon shots and
+the poison/drain/bomb coins every frame: hits and those pickups flash the whole screen.
+`capture/loop-assemble.sh <dir>` (env `XF=0.5`) crossfades the clip's tail into its head so
+the loop has no jump. The autopilot can still clip a crystal late in a run: check per-frame
+mean brightness for spikes and cut the clip before one. `render-video.mjs <out> <day> 1920x886
+<skin>` renders the App Preview cut (encode with a silent AAC track, `setsar=1`).
