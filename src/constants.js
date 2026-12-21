@@ -1347,7 +1347,7 @@ const REVIEW_COOLDOWN_MS = 90 * 24 * 60 * 60 * 1000;
 // on the spot: over the death screen it covered the record it was meant to celebrate. It
 // fires once the title has shown this long with no card or panel over it (update.js
 // flushReviewAsk). Same stardust gate and cooldown for every moment; each ask is logged as
-// appEvent review_ask {why, sent} (sent 0 = held back by REVIEW_MIN_STARDUST and REVIEW_MIN_RUNS).
+// appEvent review_ask {why, sent} (sent '0' = held back by REVIEW_MIN_STARDUST and REVIEW_MIN_RUNS).
 const REVIEW_TITLE_CALM_SEC = 1.2;
 // The existing gap between a fatal hit and the death screen becoming tappable
 // (input.js's onDown gate, draw.js's button fade-in). Reused, not extended, as

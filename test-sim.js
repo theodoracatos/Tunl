@@ -1197,9 +1197,9 @@ function touchCoin(type, setup) {
     const _dayInt = n => { const d = new Date(SIM_NOW - n * 86400000); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
     const rv = boot(956, 440, { tunnel_stardust: '5', tunnel_best: '150', tunnel_lastday: String(_dayInt(0)) });
     const rate = rv(`(() => {
-        const asks = [], events = [];
+        const asks = [], events = [], sentTypes = [];
         window.webkit.messageHandlers.review = { postMessage: m => asks.push(m.action) };
-        window.webkit.messageHandlers.ads = { postMessage: m => { if (m.action === 'event' && m.name === 'review_ask') events.push(m.params.why + ':' + m.params.sent); } };
+        window.webkit.messageHandlers.ads = { postMessage: m => { if (m.action === 'event' && m.name === 'review_ask') { events.push(m.params.why + ':' + m.params.sent); sentTypes.push(typeof m.params.sent); } } };
         const calm = (sec) => { for (let i = 0; i < sec * 60; i++) update(1 / 60); };
         const run = (sx, sc) => { rewardedAdReady = false; startPlay(); scrollX = sx; score = sc; shieldCount = 0; invulnT = 0; die(true); };
         const toTitle = () => { titleScreen(); dayGrantT = 0; challengeInboxT = 0; showNotifPrompt = false; appOnlyKey = null; };
@@ -1227,7 +1227,7 @@ function touchCoin(type, setup) {
         r.runsHeld = asks.length;
         totalRuns = REVIEW_MIN_RUNS - 1;
         run(60000, 1100); toTitle(); calm(REVIEW_TITLE_CALM_SEC + 0.5);
-        r.runsSent = asks.length; r.ev3 = events.slice(-2).join();
+        r.runsSent = asks.length; r.ev3 = events.slice(-2).join(); r.types = sentTypes.join();
         showSettings = true; drawTitleScreen();
         const b = _settingsRateBtnRect;
         if (b) onDown({ clientX: b.x + b.w / 2, clientY: b.y + b.h / 2, pointerId: 1 });
@@ -1245,6 +1245,8 @@ function touchCoin(type, setup) {
         rate.ship === 'ship' && rate.gated === 1 && rate.ev2 === 'record:1,ship:0');
     check('on day one, REVIEW_MIN_RUNS started runs open the gate: one run short is only logged',
         rate.runsHeld === 1 && rate.runsSent === 2 && rate.ev3 === 'record:0,record:1');
+    check("review_ask's sent is text both ways: GA4 shows a number as (not set)",
+        rate.types === 'string,string,string,string');
     check("Settings' RATE row asks native for the store's review form",
         rate.write === 'write');
     const wk = boot(956, 440, { tunnel_lastday: String(_dayInt(1)), tunnel_streak: '6', tunnel_stardust: '6', tunnel_total_runs: '40' });

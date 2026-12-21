@@ -233,7 +233,7 @@ one value line, the price as the button; the whole card is the tap target. Rules
 - Same commitment gate and `REVIEW_COOLDOWN_MS` for every moment. The gate is
   `REVIEW_MIN_STARDUST` days **or** `REVIEW_MIN_RUNS` started runs (loosened 2026-10-11 on the
   user's pick: zero `review_ask` in 28 days, ratings only in CH, and Apple counts ratings per
-  country). `review_ask {why, sent, runs}` logs each ask (`sent` 0 = held back by the gate;
+  country). `review_ask {why, sent, runs}` logs each ask (`sent` '0' = held back by the gate, text because GA4 showed the number as "(not set)";
   cooldown skips log nothing). Read it before loosening the gate again (concept item R6, not built).
 - Settings has a quiet "★ RATE" row beside HOW IT WORKS (apps only): the "review" bridge with
   action `write` opens the store's review form (App Store `?action=write-review`, the Play

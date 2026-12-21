@@ -1222,17 +1222,18 @@ function flushReviewAsk(dt) {
     _reviewCalmT = busy ? 0 : _reviewCalmT + dt;
     if (reviewPending && _reviewCalmT >= REVIEW_TITLE_CALM_SEC) maybeRequestReview(reviewPending);
 }
+// `sent` goes out as text: as a number it reached GA4 as "(not set)" (read 2026-12-21).
 function maybeRequestReview(why) {
     reviewPending = '';
     if (stardust < REVIEW_MIN_STARDUST && totalRuns < REVIEW_MIN_RUNS) {
-        appEvent('review_ask', { why: why, sent: 0, stardust: stardust, best: best, runs: totalRuns });
+        appEvent('review_ask', { why: why, sent: '0', stardust: stardust, best: best, runs: totalRuns });
         return;
     }
     let lastAskMs = 0;
     try { lastAskMs = parseInt(localStorage.getItem('tunnel_review_last_ts') || '0'); } catch (e) { /* ignore */ }
     if (Date.now() - lastAskMs < REVIEW_COOLDOWN_MS) return;
     try { localStorage.setItem('tunnel_review_last_ts', String(Date.now())); } catch (e) { /* ignore */ }
-    appEvent('review_ask', { why: why, sent: 1, stardust: stardust, best: best, runs: totalRuns });
+    appEvent('review_ask', { why: why, sent: '1', stardust: stardust, best: best, runs: totalRuns });
     window.webkit?.messageHandlers?.review?.postMessage({ action: 'request' });
 }
 
