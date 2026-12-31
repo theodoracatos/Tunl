@@ -1,16 +1,20 @@
 buildscript {
-    ext.kotlin_version = '2.3.21'
+    ext.kotlin_version = '2.5.0'
     repositories {
         google()
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.9.1'
+        classpath 'com.android.tools.build:gradle:9.4.1'
+        // The Android Gradle plugin compiles Kotlin itself since 9.0 (no kotlin-android plugin in
+        // app/build.gradle); this line only picks the Kotlin version. Kotlin caps the Android
+        // Gradle plugin and Gradle it supports: check the table on
+        // kotlinlang.org/docs/gradle-configure-project.html before raising any of the three.
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
         // Firebase Analytics (8.2.2, Android only -- iOS already ships the same
         // analytics-only Firebase via SPM, see Tunl/Tunl/TunlApp.swift). Applies
         // the google-services plugin below, which reads app/google-services.json.
-        classpath 'com.google.gms:google-services:4.5.0'
+        classpath 'com.google.gms:google-services:4.6.0'
 
         // NOTE: Do not place your application dependencies here; they belong
         // in the individual module build.gradle files
@@ -25,5 +29,5 @@ allprojects {
 }
 
 task clean(type: Delete) {
-    delete rootProject.buildDir
+    delete rootProject.layout.buildDirectory
 }
