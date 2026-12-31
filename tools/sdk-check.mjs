@@ -29,6 +29,7 @@ const TEST_HINTS = [
     [/play-services-games/, 'Play Games: sign-in, leaderboard, achievements'],
     [/firebase|google-services/, 'Analytics: events arrive after consent'],
     [/webkit/, 'the game loads in the WebView'],
+    [/^gradle|^kotlin-gradle-plugin$/, 'only as far as Kotlin supports (Tunl.Android/build.gradle)'],
 ];
 
 const problems = [];

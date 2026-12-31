@@ -41,6 +41,8 @@ could not be checked: say what, don't report "all current".
   change needs a real test ad on both: Android on the emulator (`reference_android_emulator`
   memory), iOS in the simulator or on the user's iPhone. `npm test` covers no native SDK.
 - A newer version may need a newer Kotlin or compileSdk (Ads 25.6.0 needed Kotlin 2.3).
+  Kotlin, the Android Gradle Plugin and Gradle move together, capped by Kotlin's support table (link in
+  `Tunl.Android/build.gradle`), so those two may stay on the list on purpose.
 
 ## 2. Version bump
 
