@@ -31,6 +31,17 @@ Run `npm test` (i18n key-parity + difficulty/scoring math + collision geometry c
 If anything fails, stop and fix or flag it before touching version numbers or store
 copy - don't prepare a release on top of a known-broken invariant.
 
+**1.1 SDK check** -- run `node tools/sdk-check.mjs` (read-only, a few seconds). It lists every
+Gradle, Swift and npm library with a newer stable version, plus `npm audit`. Exit 1 means something
+could not be checked: say what, don't report "all current".
+- Give the user a short recommendation, not the raw list: ad SDK fixes, security findings and
+  anything near a store deadline are worth taking; majors and the Gradle / Android Gradle Plugin
+  jump are a task of their own, never a rider on a release. **Update only what the user picks.**
+- After an update build both apps and test what the script names beside the library. An ad SDK
+  change needs a real test ad on both: Android on the emulator (`reference_android_emulator`
+  memory), iOS in the simulator or on the user's iPhone. `npm test` covers no native SDK.
+- A newer version may need a newer Kotlin or compileSdk (Ads 25.6.0 needed Kotlin 2.3).
+
 ## 2. Version bump
 
 **iOS** -- `Tunl/Tunl.xcodeproj/project.pbxproj`, both the Debug and Release config
